@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">TileYou</string>
+    <string name="all_apps">All apps</string>
+    <string name="done">Done</string>
+    <string name="edit_hint">Long-press a tile to edit. Tap a tile to resize, tap × to remove.</string>
+    <string name="empty_hint">No tiles yet. Open “All apps” and pin your favourites.</string>
+    <string name="search_apps">Search apps</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+</resources>
