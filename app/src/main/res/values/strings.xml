@@ -1,10 +1,18 @@
 <resources>
     <string name="app_name">TileYou</string>
-    <string name="all_apps">All apps</string>
+    <string name="all_apps">all apps</string>
     <string name="done">Done</string>
-    <string name="edit_hint">Long-press a tile to edit. Tap a tile to resize, tap × to remove.</string>
-    <string name="empty_hint">No tiles yet. Open “All apps” and pin your favourites.</string>
-    <string name="search_apps">Search apps</string>
-    <string name="pin">Pin</string>
+    <string name="edit_home">edit home</string>
+    <string name="empty_hint">No tiles yet. Open “all apps” and pin your favourites.</string>
+    <string name="search_apps_web">Search apps &amp; web</string>
+    <string name="pin">Pin to home</string>
     <string name="unpin">Unpin</string>
+    <string name="resize">Resize</string>
+    <string name="customize">Customize home screen</string>
+    <string name="personalize">personalize</string>
+    <string name="tile_shape">tile shape</string>
+    <string name="dark_theme">Dark theme</string>
+    <string name="live_tiles">Live tiles</string>
+    <string name="app_info">App info</string>
+    <string name="uninstall">Uninstall</string>
 </resources>

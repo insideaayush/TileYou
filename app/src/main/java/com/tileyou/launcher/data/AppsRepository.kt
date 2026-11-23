@@ -1,5 +1,6 @@
 package com.tileyou.launcher.data
 
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -27,5 +28,25 @@ class AppsRepository(private val context: Context) {
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
+    }
+
+    /**
+     * Most-used app packages over the last 14 days, in descending foreground time.
+     * Requires the PACKAGE_USAGE_STATS grant; without it this returns an empty list
+     * (querying is harmless and permission-free — the OS just returns nothing).
+     */
+    fun loadMostUsed(limit: Int): List<String> {
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val begin = now - (14L * 24 * 60 * 60 * 1000)
+        return try {
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, begin, now)
+                .sortedByDescending { it.totalTimeInForeground }
+                .take(limit)
+                .map { it.packageName }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 }
