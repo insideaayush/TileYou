@@ -4,17 +4,32 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tileyou.launcher.data.AppInfo
 import com.tileyou.launcher.data.AppsRepository
 import com.tileyou.launcher.data.PinnedTilesStore
 import com.tileyou.launcher.data.PrefsStore
+import com.tileyou.launcher.live.LiveCenter
+import com.tileyou.launcher.live.LiveKind
+import com.tileyou.launcher.live.liveKind
 import com.tileyou.launcher.model.HomeTile
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
+import com.tileyou.launcher.ui.theme.BackgroundKind
+import com.tileyou.launcher.ui.theme.BackgroundStyle
+import com.tileyou.launcher.ui.theme.WallpaperBackdrop
 import com.tileyou.launcher.ui.theme.DarkMode
+import com.tileyou.launcher.ui.theme.DefaultCustomTileColors
+import com.tileyou.launcher.ui.theme.TileFill
+import com.tileyou.launcher.ui.theme.IconScaleDefault
+import com.tileyou.launcher.ui.theme.IconScaleMax
+import com.tileyou.launcher.ui.theme.IconScaleMin
+import com.tileyou.launcher.ui.theme.TileTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,9 +67,68 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val shape: StateFlow<TileShape> = prefs.shape.stateIn(viewModelScope, SharingStarted.Eagerly, TileShape.ROUND)
     val darkMode: StateFlow<DarkMode> = prefs.darkMode.stateIn(viewModelScope, SharingStarted.Eagerly, DarkMode.SYSTEM)
     val liveTiles: StateFlow<Boolean> = prefs.liveTiles.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    private val backgroundState = MutableStateFlow(BackgroundStyle())
+    val background: StateFlow<BackgroundStyle> = backgroundState
+    private var backgroundTouched = false
+    private var backgroundSave: Job? = null
+    private val backdrop = WallpaperBackdrop(application)
+    val wallpaperImage = backdrop.image
+    val wallpaperBlurred = backdrop.blurred
+    val theme: StateFlow<TileTheme> = prefs.theme.stateIn(viewModelScope, SharingStarted.Eagerly, TileTheme.SYSTEM)
+    private val tileFillState = MutableStateFlow(TileFill.THEME)
+    val tileFill: StateFlow<TileFill> = tileFillState
+    private var tileFillTouched = false
+    private val tileFrostedState = MutableStateFlow(false)
+    val tileFrosted: StateFlow<Boolean> = tileFrostedState
+    private var tileFrostedTouched = false
+    private val frostTintState = MutableStateFlow(true)
+    val frostTint: StateFlow<Boolean> = frostTintState
+    private var frostTintTouched = false
+    private val customTileState = MutableStateFlow(DefaultCustomTileColors)
+    val customTileColors: StateFlow<List<Color>> = customTileState
+    private var customTouched = false
+    private var customReady = false
+    private var customSave: Job? = null
+    private val iconScaleState = MutableStateFlow(IconScaleDefault)
+    val iconScale: StateFlow<Float> = iconScaleState
+    private var iconScaleSave: Job? = null
+    private var tileSave: Job? = null
 
     init {
+        LiveCenter.start(application)
+        backdrop.start(viewModelScope)
+        viewModelScope.launch { prefs.migrateTileFrost() }
         viewModelScope.launch {
+            prefs.background.collect { stored ->
+                if (!backgroundTouched) backgroundState.value = stored
+            }
+        }
+        viewModelScope.launch {
+            prefs.tileFill.collect { stored ->
+                if (!tileFillTouched) tileFillState.value = stored
+            }
+        }
+        viewModelScope.launch {
+            prefs.tileFrosted.collect { stored ->
+                if (!tileFrostedTouched) tileFrostedState.value = stored
+            }
+        }
+        viewModelScope.launch {
+            prefs.frostTint.collect { stored ->
+                if (!frostTintTouched) frostTintState.value = stored
+            }
+        }
+        viewModelScope.launch {
+            prefs.customTileColors.collect { stored ->
+                if (stored != null) {
+                    customReady = true
+                    if (!customTouched) customTileState.value = stored
+                }
+            }
+        }
+        viewModelScope.launch {
+            prefs.migrateIconScale()
+            iconScaleState.value = prefs.iconScale.first()
             val seeded = prefs.seeded.first()
             val saved = store.tiles.first()
             if (!seeded && saved.isEmpty()) {
@@ -97,7 +171,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resize(tile: Tile, size: TileSize) {
-        setTiles(tiles.value.map { if (it.id == tile.id) it.copy(size = size) else it })
+        val current = tiles.value
+        val existing = current.find { it.id == tile.id } ?: return
+        if (existing.size == size) return
+        tiles.value = current.map { if (it.id == tile.id) it.copy(size = size) else it }
+        tileSave?.cancel()
+        tileSave = viewModelScope.launch {
+            delay(200)
+            store.save(tiles.value)
+        }
     }
 
     fun setEditMode(enabled: Boolean) {
@@ -114,6 +196,121 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setLiveTiles(enabled: Boolean) {
         viewModelScope.launch { prefs.setLiveTiles(enabled) }
+    }
+
+    fun setBackgroundKind(kind: BackgroundKind) {
+        pushBackground(backgroundState.value.copy(kind = kind), debounce = false)
+    }
+
+    fun setWallpaperBlur(blur: Boolean) {
+        pushBackground(backgroundState.value.copy(blur = blur), debounce = false)
+    }
+
+    fun setSolidColor(dark: Boolean, color: Int?) {
+        val current = backgroundState.value
+        val next = if (dark) current.copy(solidDark = color) else current.copy(solidLight = color)
+        pushBackground(next, debounce = color != null)
+    }
+
+    private fun pushBackground(next: BackgroundStyle, debounce: Boolean) {
+        backgroundTouched = true
+        backgroundState.value = next
+        backgroundSave?.cancel()
+        backgroundSave = viewModelScope.launch {
+            if (debounce) delay(160)
+            prefs.setBackground(backgroundState.value)
+        }
+    }
+
+    fun setTileFill(fill: TileFill) {
+        tileFillTouched = true
+        tileFillState.value = fill
+        viewModelScope.launch { prefs.setTileFill(fill) }
+    }
+
+    fun setTileFrosted(enabled: Boolean) {
+        tileFrostedTouched = true
+        tileFrostedState.value = enabled
+        viewModelScope.launch { prefs.setTileFrosted(enabled) }
+    }
+
+    fun setFrostTint(enabled: Boolean) {
+        frostTintTouched = true
+        frostTintState.value = enabled
+        viewModelScope.launch { prefs.setFrostTint(enabled) }
+    }
+
+    /** Switch to a custom palette, seeding it from the current theme the first time. */
+    fun beginCustomTiles(seed: List<Color>) {
+        tileFillTouched = true
+        tileFillState.value = TileFill.CUSTOM
+        viewModelScope.launch {
+            prefs.setTileFill(TileFill.CUSTOM)
+            if (customReady) return@launch
+            val stored = prefs.customTileColors.first()
+            customReady = true
+            if (stored != null) {
+                if (!customTouched) customTileState.value = stored
+            } else {
+                customTouched = true
+                customTileState.value = seed
+                prefs.setCustomTileColors(seed)
+            }
+        }
+    }
+
+    fun setCustomTileColor(index: Int, color: Color) {
+        if (index !in 0..3) return
+        customTouched = true
+        customReady = true
+        val next = customTileState.value.toMutableList()
+        next[index] = color
+        customTileState.value = next
+        customSave?.cancel()
+        customSave = viewModelScope.launch {
+            delay(160)
+            prefs.setCustomTileColors(customTileState.value)
+        }
+    }
+
+    fun importWallpaper(uri: Uri) {
+        backdrop.import(uri, viewModelScope)
+    }
+
+    override fun onCleared() {
+        backdrop.stop()
+    }
+
+    fun moveTile(id: String, toIndex: Int) {
+        val current = tiles.value.toMutableList()
+        val from = current.indexOfFirst { it.id == id }
+        if (from < 0 || toIndex !in current.indices || from == toIndex) return
+        val item = current.removeAt(from)
+        current.add(toIndex, item)
+        tiles.value = current.mapIndexed { index, tile -> tile.copy(order = index) }
+    }
+
+    fun persistTiles() {
+        viewModelScope.launch { store.save(tiles.value) }
+    }
+
+    fun setTheme(theme: TileTheme) {
+        tileFillTouched = true
+        tileFillState.value = TileFill.THEME
+        viewModelScope.launch {
+            prefs.setTheme(theme)
+            prefs.setTileFill(TileFill.THEME)
+        }
+    }
+
+    fun setIconScale(factor: Float) {
+        val next = factor.coerceIn(IconScaleMin, IconScaleMax)
+        iconScaleState.value = next
+        iconScaleSave?.cancel()
+        iconScaleSave = viewModelScope.launch {
+            delay(160)
+            prefs.setIconScale(next)
+        }
     }
 
     fun openAppInfo(packageName: String) {
@@ -161,18 +358,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         "com.snapchat.android", "com.facebook.katana", "com.reddit.frontpage", "com.discord"
     )
 
-    private val calendarPackages = setOf(
-        "com.google.android.calendar", "com.samsung.android.calendar", "com.android.calendar"
-    )
-
     private val heroPackages = setOf(
         "com.google.android.apps.photos", "com.google.android.apps.maps", "com.google.android.youtube"
     )
 
-    private fun sizeFor(pkg: String): TileSize = when {
-        pkg in calendarPackages -> TileSize.STRIP
-        pkg in heroPackages -> TileSize.MEDIUM
-        else -> TileSize.SMALL
+    private fun sizeFor(pkg: String): TileSize = when (liveKind(pkg)) {
+        LiveKind.CALENDAR -> TileSize.STRIP
+        LiveKind.PHOTOS, LiveKind.MUSIC, LiveKind.MESSAGES -> TileSize.MEDIUM
+        else -> if (pkg in heroPackages) TileSize.MEDIUM else TileSize.SMALL
     }
 
     private fun buildAutoTiles(): List<Tile> {

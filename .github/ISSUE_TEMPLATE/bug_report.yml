@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in TileYou is broken or crashes.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out personal data. Do not paste call logs, message text, calendar details, or screenshots that show them.
+  - type: input
+    id: version
+    attributes:
+      label: TileYou version
+      description: Shown in the about section of TileYou settings. This release is 0.1.0.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 10a, Android 17
+    validations:
+      required: true
+  - type: dropdown
+    id: home
+    attributes:
+      label: Is TileYou the default home app?
+      options:
+        - "Yes"
+        - "No"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the tile size if a live tile is involved.
+      placeholder: |
+        1. Open the appearance panel
+        2. Turn wallpaper blur on
+        3. Hold preview
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Optional. From `adb logcat -d *:E`, with phone numbers and message text removed.
+      render: text

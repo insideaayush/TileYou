@@ -1,6 +1,14 @@
 package com.tileyou.launcher.ui.home
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,54 +17,72 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.tileyou.launcher.R
 import com.tileyou.launcher.model.HomeTile
+import com.tileyou.launcher.model.PlacedTile
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileShape
+import com.tileyou.launcher.model.TileSize
 import com.tileyou.launcher.model.packTiles
+import com.tileyou.launcher.live.LiveKind
+import com.tileyou.launcher.live.liveKind
+import com.tileyou.launcher.ui.components.LookAndSettings
 import com.tileyou.launcher.ui.home.tiles.ClockTile
+import com.tileyou.launcher.ui.home.tiles.SystemLiveTile
 import com.tileyou.launcher.ui.live.rememberTicker
 import com.tileyou.launcher.ui.theme.LocalLiveTiles
 import com.tileyou.launcher.ui.theme.LocalTileShape
+import com.tileyou.launcher.ui.theme.pageInk
+import com.tileyou.launcher.ui.theme.pageTextStyle
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
-private val DateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+private val TimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 private val WeekdayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
-
-private val ClockPackages = setOf("com.google.android.deskclock", "com.android.deskclock")
+private val DateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
 @Composable
 fun HomeScreen(
@@ -65,70 +91,95 @@ fun HomeScreen(
     onTileTap: (HomeTile) -> Unit,
     onTileLongPress: (Tile) -> Unit,
     onRemoveTile: (Tile) -> Unit,
-    onResizeTile: (Tile) -> Unit,
+    onResizeTile: (Tile, TileSize) -> Unit,
+    onMoveTile: (String, Int) -> Unit,
+    onDragFinished: () -> Unit,
     onDoneEditing: () -> Unit,
     onOpenCustomize: () -> Unit,
+    onOpenTileYouSettings: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenAllApps: () -> Unit,
+    onClearWallpaper: Boolean = false,
+    wallpaperDarkText: Boolean = false,
+    solidDarkText: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val shape = LocalTileShape.current
     val liveEnabled = LocalLiveTiles.current
     val tick = rememberTicker(enabled = liveEnabled)
-    val density = LocalDensity.current
-    val currentOnOpenAllApps by rememberUpdatedState(onOpenAllApps)
+    val contrast = onClearWallpaper || solidDarkText != null
+    val ink = pageInk(contrast, solidDarkText ?: wallpaperDarkText)
+    val muted = if (contrast) ink.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val textStyle = pageTextStyle(onClearWallpaper, wallpaperDarkText)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .pointerInput(Unit) {
-                var total = 0f
-                var triggered = false
-                val threshold = with(density) { 96.dp.toPx() }
-                detectHorizontalDragGestures(
-                    onDragEnd = { total = 0f; triggered = false },
-                    onHorizontalDrag = { _, dragAmount ->
-                        total += dragAmount
-                        if (!triggered && total < -threshold) {
-                            triggered = true
-                            currentOnOpenAllApps()
-                        }
-                    }
-                )
-            }
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().statusBarsPadding()) {
+        val editMode = rememberUpdatedState(isEditMode)
+        val dismiss = rememberUpdatedState(onDoneEditing)
         Column(
             modifier = Modifier
-                .weight(1f)
                 .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .pointerInput(Unit) {
+                    val slop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = true)
+                        if (!editMode.value) return@awaitEachGesture
+                        var total = Offset.Zero
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
+                            if (!change.pressed) {
+                                if (abs(total.x) <= slop && abs(total.y) <= slop) dismiss.value()
+                                break
+                            }
+                            total += change.position - change.previousPosition
+                            if (abs(total.x) > slop || abs(total.y) > slop) break
+                        }
+                    }
+                }
                 .padding(horizontal = 16.dp)
         ) {
             Header(
                 isEditMode = isEditMode,
+                ink = ink,
+                muted = muted,
+                textStyle = textStyle,
                 onOpenCustomize = onOpenCustomize,
+                onOpenTileYouSettings = onOpenTileYouSettings,
+                onOpenSystemSettings = onOpenSystemSettings,
                 onDoneEditing = onDoneEditing
             )
-            Spacer(Modifier.height(14.dp))
-            GlanceChips(onOpenClock = { })
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
+            if (GlanceChips(onOpenClock = { })) {
+                Spacer(Modifier.height(16.dp))
+            }
             TileGrid(
                 homeTiles = homeTiles,
                 isEditMode = isEditMode,
+                liveEnabled = liveEnabled,
+                emptyColor = muted,
+                emptyStyle = textStyle,
                 shape = shape,
                 tick = tick,
                 onTileTap = onTileTap,
                 onTileLongPress = onTileLongPress,
                 onRemoveTile = onRemoveTile,
-                onResizeTile = onResizeTile
+                onResizeTile = onResizeTile,
+                onMoveTile = onMoveTile,
+                onDragFinished = onDragFinished
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(96.dp).navigationBarsPadding())
         }
 
         Dock(
             onOpenSearch = onOpenSearch,
             onOpenAllApps = onOpenAllApps,
-            modifier = Modifier.navigationBarsPadding().padding(bottom = 20.dp)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
         )
     }
 }
@@ -136,52 +187,43 @@ fun HomeScreen(
 @Composable
 private fun Header(
     isEditMode: Boolean,
+    ink: Color,
+    muted: Color,
+    textStyle: TextStyle,
     onOpenCustomize: () -> Unit,
+    onOpenTileYouSettings: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
     onDoneEditing: () -> Unit
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
-        now = LocalDateTime.now()
+        while (true) {
+            now = LocalDateTime.now()
+            val untilNextMinute = 60_000L - (System.currentTimeMillis() % 60_000L)
+            kotlinx.coroutines.delay(untilNextMinute.coerceAtLeast(1_000L))
+        }
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 16.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            if (isEditMode) {
-                Text(
-                    text = stringResource(R.string.edit_home),
-                    fontSize = 42.sp,
-                    fontWeight = FontWeight.ExtraLight,
-                    lineHeight = 44.sp,
-                    letterSpacing = (-1.2).sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            } else {
-                Text(
-                    text = now.format(WeekdayFmt).lowercase(),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.4.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = now.format(DateFmt).lowercase(),
-                    fontSize = 60.sp,
-                    fontWeight = FontWeight.ExtraLight,
-                    lineHeight = 60.sp,
-                    letterSpacing = (-1.8).sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
         if (isEditMode) {
+            Text(
+                text = stringResource(R.string.edit_home),
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraLight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                letterSpacing = (-0.6).sp,
+                color = ink,
+                style = textStyle,
+                modifier = Modifier.weight(1f)
+            )
             Surface(
                 color = MaterialTheme.colorScheme.primary,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.padding(top = 8.dp)
+                shape = RoundedCornerShape(20.dp)
             ) {
                 androidx.compose.material3.Button(
                     onClick = onDoneEditing,
@@ -195,20 +237,40 @@ private fun Header(
                 }
             }
         } else {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp)
-            ) {
-                IconButton(onClick = onOpenCustomize) {
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = stringResource(R.string.customize),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+            Text(
+                text = now.format(TimeFmt),
+                fontSize = 48.sp,
+                fontWeight = FontWeight.ExtraLight,
+                letterSpacing = (-1.2).sp,
+                lineHeight = 48.sp,
+                color = ink,
+                style = textStyle
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 14.dp, end = 12.dp)) {
+                Text(
+                    text = now.format(WeekdayFmt).lowercase(),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = muted,
+                    style = textStyle
+                )
+                Text(
+                    text = now.format(DateFmt).lowercase(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraLight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = ink,
+                    style = textStyle
+                )
             }
+            LookAndSettings(
+                onOpenCustomize = onOpenCustomize,
+                onOpenTileYouSettings = onOpenTileYouSettings,
+                onOpenSystemSettings = onOpenSystemSettings
+            )
         }
     }
 }
@@ -217,79 +279,281 @@ private fun Header(
 private fun TileGrid(
     homeTiles: List<HomeTile>,
     isEditMode: Boolean,
+    liveEnabled: Boolean,
+    emptyColor: Color,
+    emptyStyle: TextStyle,
     shape: TileShape,
     tick: Int,
     onTileTap: (HomeTile) -> Unit,
     onTileLongPress: (Tile) -> Unit,
     onRemoveTile: (Tile) -> Unit,
-    onResizeTile: (Tile) -> Unit
+    onResizeTile: (Tile, TileSize) -> Unit,
+    onMoveTile: (String, Int) -> Unit,
+    onDragFinished: () -> Unit
 ) {
     val columns = 4
     val gap = 8.dp
     val rowHeight = 80.dp
+    val move: AnimationSpec<Dp> = remember {
+        tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var hoverIndex by remember { mutableStateOf(-1) }
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    val finger = remember { mutableStateOf(Offset.Zero) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cellSize = (maxWidth - gap * (columns - 1)) / columns
-        val placed = remember(homeTiles) { packTiles(homeTiles.map { it.tile }, columns) }
-        val totalRows = placed.maxOfOrNull { it.row + it.tile.size.rows } ?: 0
+        val tiles = homeTiles.map { it.tile }
+        val fromIndex = draggingId?.let { id -> tiles.indexOfFirst { it.id == id } } ?: -1
+        val shown = if (fromIndex >= 0 && hoverIndex in tiles.indices && hoverIndex != fromIndex) {
+            packTiles(movedTiles(tiles, fromIndex, hoverIndex), columns)
+        } else {
+            packTiles(tiles, columns)
+        }
+        val totalRows = shown.maxOfOrNull { it.row + it.tile.size.rows } ?: 0
+        val gridHeight by animateDpAsState(
+            targetValue = rowHeight * totalRows + gap * maxOf(0, totalRows - 1),
+            animationSpec = move,
+            label = "gridHeight"
+        )
+
+        fun topLeft(list: List<PlacedTile>, id: String): Offset {
+            val item = list.firstOrNull { it.tile.id == id } ?: return Offset.Zero
+            return with(density) {
+                Offset(
+                    ((cellSize + gap) * item.col).toPx(),
+                    ((rowHeight + gap) * item.row).toPx()
+                )
+            }
+        }
 
         if (homeTiles.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = stringResource(R.string.empty_hint),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyLarge.merge(emptyStyle),
+                    color = emptyColor
                 )
             }
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(rowHeight * totalRows + gap * maxOf(0, totalRows - 1))
+                    .height(gridHeight)
             ) {
-                placed.forEach { placedTile ->
+                shown.forEach { placedTile ->
                     val homeTile = homeTiles.firstOrNull { it.tile.id == placedTile.tile.id } ?: return@forEach
-                    val tileModifier = Modifier
-                        .offset(
-                            x = (cellSize + gap) * placedTile.col,
-                            y = (rowHeight + gap) * placedTile.row
-                        )
-                        .size(
-                            width = cellSize * placedTile.tile.size.columns +
-                                gap * (placedTile.tile.size.columns - 1),
-                            height = rowHeight * placedTile.tile.size.rows +
-                                gap * (placedTile.tile.size.rows - 1)
-                        )
+                    val id = placedTile.tile.id
+                    val dragging = draggingId == id
+                    key(id) {
+                        val targetX = (cellSize + gap) * placedTile.col
+                        val targetY = (rowHeight + gap) * placedTile.row
+                        val targetW = cellSize * placedTile.tile.size.columns + gap * (placedTile.tile.size.columns - 1)
+                        val targetH = rowHeight * placedTile.tile.size.rows + gap * (placedTile.tile.size.rows - 1)
+                        val posSpec = if (dragging) snap() else move
+                        val animX by animateDpAsState(targetX, posSpec, label = "x")
+                        val animY by animateDpAsState(targetY, posSpec, label = "y")
+                        val w by animateDpAsState(targetW, move, label = "w")
+                        val h by animateDpAsState(targetH, move, label = "h")
+                        val tileModifier = Modifier
+                            .zIndex(if (dragging) 2f else 0f)
+                            .offset {
+                                if (draggingId == id) {
+                                    IntOffset(origin.value.x.roundToInt(), origin.value.y.roundToInt())
+                                } else {
+                                    IntOffset(animX.toPx().roundToInt(), animY.toPx().roundToInt())
+                                }
+                            }
+                            .size(w, h)
 
-                    if (placedTile.tile.packageName in ClockPackages) {
-                        ClockTile(
-                            tile = placedTile.tile,
-                            shape = shape,
-                            tick = tick,
-                            isEditMode = isEditMode,
-                            onTap = { onTileTap(homeTile) },
-                            onLongPress = { onTileLongPress(homeTile.tile) },
-                            onRemove = { onRemoveTile(homeTile.tile) },
-                            onResize = { onResizeTile(homeTile.tile) },
-                            modifier = tileModifier
-                        )
-                    } else {
-                        AppTile(
-                            homeTile = homeTile,
-                            shape = shape,
-                            isEditMode = isEditMode,
-                            onTap = { onTileTap(homeTile) },
-                            onLongPress = { onTileLongPress(homeTile.tile) },
-                            onRemove = { onRemoveTile(homeTile.tile) },
-                            onResize = { onResizeTile(homeTile.tile) },
-                            modifier = tileModifier
-                        )
+                        val dragStart = {
+                            settleJob?.cancel()
+                            origin.value = topLeft(packTiles(tiles, columns), id)
+                            finger.value = Offset.Zero
+                            hoverIndex = tiles.indexOfFirst { it.id == id }
+                            draggingId = id
+                        }
+                        val dragDelta: (Offset) -> Unit = drag@{ delta ->
+                            finger.value += delta
+                            val item = tiles.firstOrNull { it.id == id } ?: return@drag
+                            val half = with(density) {
+                                Offset(
+                                    (cellSize * item.size.columns + gap * (item.size.columns - 1)).toPx(),
+                                    (rowHeight * item.size.rows + gap * (item.size.rows - 1)).toPx()
+                                )
+                            } / 2f
+                            val next = bestInsertion(
+                                tiles = tiles,
+                                draggingId = id,
+                                center = origin.value + finger.value + half,
+                                cellSize = cellSize,
+                                rowHeight = rowHeight,
+                                gap = gap,
+                                density = density,
+                                current = hoverIndex
+                            )
+                            if (next != hoverIndex) hoverIndex = next
+                        }
+                        val dragTranslation = {
+                            if (draggingId == id) finger.value else Offset.Zero
+                        }
+                        val dragEnd = {
+                            val from = tiles.indexOfFirst { it.id == id }
+                            val target = hoverIndex
+                            val landing = if (from >= 0 && target in tiles.indices && target != from) {
+                                val reordered = movedTiles(tiles, from, target)
+                                onMoveTile(id, target)
+                                onDragFinished()
+                                topLeft(packTiles(reordered, columns), id) - origin.value
+                            } else {
+                                Offset.Zero
+                            }
+                            hoverIndex = -1
+                            val start = finger.value
+                            settleJob = scope.launch {
+                                val travel = Animatable(start, Offset.VectorConverter)
+                                travel.animateTo(landing, tween(180, easing = FastOutSlowInEasing)) {
+                                    finger.value = value
+                                }
+                                if (draggingId == id) {
+                                    draggingId = null
+                                    finger.value = Offset.Zero
+                                }
+                            }
+                        }
+
+                        val kind = if (liveEnabled) liveKind(placedTile.tile.packageName) else null
+                        if (kind == LiveKind.CLOCK) {
+                            ClockTile(
+                                tile = placedTile.tile,
+                                app = homeTile.app,
+                                shape = shape,
+                                tick = tick,
+                                isEditMode = isEditMode,
+                                onTap = { onTileTap(homeTile) },
+                                onLongPress = { onTileLongPress(homeTile.tile) },
+                                onRemove = { onRemoveTile(homeTile.tile) },
+                                onResize = { next -> onResizeTile(homeTile.tile, next) },
+                                isDragging = dragging,
+                                dragTranslation = dragTranslation,
+                                onDragStart = dragStart,
+                                onDragDelta = dragDelta,
+                                onDragEnd = dragEnd,
+                                modifier = tileModifier
+                            )
+                        } else if (kind != null) {
+                            SystemLiveTile(
+                                tile = placedTile.tile,
+                                app = homeTile.app,
+                                kind = kind,
+                                shape = shape,
+                                tick = tick,
+                                isEditMode = isEditMode,
+                                onTap = { onTileTap(homeTile) },
+                                onLongPress = { onTileLongPress(homeTile.tile) },
+                                onRemove = { onRemoveTile(homeTile.tile) },
+                                onResize = { next -> onResizeTile(homeTile.tile, next) },
+                                isDragging = dragging,
+                                dragTranslation = dragTranslation,
+                                onDragStart = dragStart,
+                                onDragDelta = dragDelta,
+                                onDragEnd = dragEnd,
+                                modifier = tileModifier
+                            )
+                        } else {
+                            AppTile(
+                                homeTile = homeTile,
+                                shape = shape,
+                                isEditMode = isEditMode,
+                                onTap = { onTileTap(homeTile) },
+                                onLongPress = { onTileLongPress(homeTile.tile) },
+                                onRemove = { onRemoveTile(homeTile.tile) },
+                                onResize = { next -> onResizeTile(homeTile.tile, next) },
+                                isDragging = dragging,
+                                dragTranslation = dragTranslation,
+                                onDragStart = dragStart,
+                                onDragDelta = dragDelta,
+                                onDragEnd = dragEnd,
+                                modifier = tileModifier
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+
+private operator fun Offset.div(scale: Float) = Offset(x / scale, y / scale)
+
+private fun movedTiles(tiles: List<Tile>, from: Int, to: Int): List<Tile> {
+    if (from == to || from !in tiles.indices || to !in tiles.indices) return tiles
+    return tiles.toMutableList().apply { add(to, removeAt(from)) }
+}
+
+/** Picks the list index whose packed slot sits closest to the finger, and keeps the current slot until another is clearly closer. */
+private fun bestInsertion(
+    tiles: List<Tile>,
+    draggingId: String,
+    center: Offset,
+    cellSize: Dp,
+    rowHeight: Dp,
+    gap: Dp,
+    density: Density,
+    current: Int
+): Int {
+    val from = tiles.indexOfFirst { it.id == draggingId }
+    if (from < 0) return current
+    val stay = if (current in tiles.indices) current else from
+    fun distance(index: Int): Float {
+        val placed = packTiles(movedTiles(tiles, from, index))
+        val slot = slotCenter(placed, draggingId, cellSize, rowHeight, gap, density)
+        val dx = slot.x - center.x
+        val dy = slot.y - center.y
+        return sqrt(dx * dx + dy * dy)
+    }
+    val stayDist = distance(stay)
+    var closest = stay
+    var closestDist = stayDist
+    for (index in tiles.indices) {
+        if (index == stay) continue
+        val d = distance(index)
+        if (d < closestDist) {
+            closest = index
+            closestDist = d
+        }
+    }
+    val margin = with(density) { 20.dp.toPx() }
+    return if (closest != stay && stayDist - closestDist > margin) closest else stay
+}
+
+private fun slotCenter(
+    placed: List<PlacedTile>,
+    id: String,
+    cellSize: Dp,
+    rowHeight: Dp,
+    gap: Dp,
+    density: Density
+): Offset {
+    val item = placed.firstOrNull { it.tile.id == id } ?: return Offset.Zero
+    val topLeft = with(density) {
+        Offset(((cellSize + gap) * item.col).toPx(), ((rowHeight + gap) * item.row).toPx())
+    }
+    val size = with(density) {
+        Offset(
+            (cellSize * item.tile.size.columns + gap * (item.tile.size.columns - 1)).toPx(),
+            (rowHeight * item.tile.size.rows + gap * (item.tile.size.rows - 1)).toPx()
+        )
+    }
+    return topLeft + size / 2f
 }

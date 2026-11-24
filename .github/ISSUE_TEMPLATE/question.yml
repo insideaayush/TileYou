@@ -1,0 +1,29 @@
+name: Question
+description: Help using TileYou, when it is not a bug.
+title: "[question] "
+labels: ["question"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: TileYou version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 10a, Android 17
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to figure out?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you already tried?

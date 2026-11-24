@@ -42,7 +42,8 @@ fun Dock(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            color = scheme.surfaceContainerHigh,
+            color = scheme.surface.copy(alpha = 0.55f),
+            shadowElevation = 8.dp,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.weight(1f).height(56.dp)
         ) {
@@ -67,7 +68,8 @@ fun Dock(
             }
         }
         Surface(
-            color = scheme.primary,
+            color = scheme.primary.copy(alpha = 0.9f),
+            shadowElevation = 8.dp,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.size(56.dp)
         ) {

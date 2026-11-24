@@ -1,6 +1,9 @@
 <resources>
-    <!-- Bridge theme used before Compose content is drawn. -->
-    <style name="Theme.TileYou" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+    <!-- Wallpaper window from the first frame. A transparent activity theme shows the app behind this one. -->
+    <style name="Theme.TileYou" parent="android:Theme.DeviceDefault.Wallpaper.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowContentOverlay">@null</item>
     </style>
 </resources>

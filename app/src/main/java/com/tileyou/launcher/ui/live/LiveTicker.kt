@@ -9,23 +9,32 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
+private const val BeatMs = 800L
+private const val CycleBeats = 12
+private const val VisibleBeats = 4
+
 /**
- * A single shared clock that drives live-tile face cycles (§5). Ticks every 3.2 s
- * and pauses whenever the composition is not RESUMED (launcher off-screen / drawer open).
- * Only ticks while live tiles are enabled by the caller.
+ * Shared clock for live-tile flips. A beat is 800 ms, and each tile shows its
+ * live face for 3.2 s of a 9.6 s cycle. The clock pauses off-screen.
  */
 @Composable
-fun rememberTicker(enabled: Boolean, tickMs: Long = 3200L): Int {
+fun rememberTicker(enabled: Boolean): Int {
     val tick = remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     androidx.compose.runtime.LaunchedEffect(lifecycleOwner, enabled) {
         if (!enabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                delay(tickMs)
+                delay(BeatMs)
                 tick.intValue++
             }
         }
     }
     return tick.intValue
+}
+
+/** True on this tile's own slice of the cycle, so neighbors never flip together. */
+fun liveFaceVisible(tick: Int, order: Int): Boolean {
+    val pos = (tick + order).mod(CycleBeats)
+    return pos < VisibleBeats
 }

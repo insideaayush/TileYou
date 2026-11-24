@@ -9,3 +9,9 @@
 .cxx
 local.properties
 /app/build
+keystore.properties
+*.jks
+*.keystore
+/keystore/
+/release/*.apk
+/release/*.aab

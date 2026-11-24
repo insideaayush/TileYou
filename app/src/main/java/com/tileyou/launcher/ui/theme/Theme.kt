@@ -1,10 +1,10 @@
 package com.tileyou.launcher.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -13,6 +13,12 @@ import androidx.compose.ui.unit.sp
 
 /** How the user wants dark mode resolved (§7 Personalize). */
 enum class DarkMode { SYSTEM, LIGHT, DARK }
+
+fun DarkMode.isDark(systemDark: Boolean): Boolean = when (this) {
+    DarkMode.SYSTEM -> systemDark
+    DarkMode.LIGHT -> false
+    DarkMode.DARK -> true
+}
 
 /**
  * Typography per §3. Roboto Flex is the system `sans-serif` on Android 12+;
@@ -35,23 +41,15 @@ val TileTypography = Typography(
 @Composable
 fun TileYouTheme(
     darkMode: DarkMode = DarkMode.SYSTEM,
-    seed: Seed = Seed.SAGE,
-    dynamicColor: Boolean = true,
+    theme: TileTheme = TileTheme.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
-    val dark = when (darkMode) {
-        DarkMode.SYSTEM -> systemDark
-        DarkMode.LIGHT -> false
-        DarkMode.DARK -> true
-    }
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (dark) androidx.compose.material3.dynamicDarkColorScheme(context)
-            else androidx.compose.material3.dynamicLightColorScheme(context)
-        }
-        else -> seedColorScheme(seed, dark)
+    val dark = darkMode.isDark(systemDark)
+    val context = LocalContext.current
+    val wallpaperGeneration = rememberWallpaperGeneration()
+    val colorScheme = remember(theme, dark, wallpaperGeneration) {
+        tileColorScheme(context, theme, dark)
     }
 
     MaterialTheme(

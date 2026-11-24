@@ -1,0 +1,37 @@
+name: Feature request
+description: Something the home screen should do.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What are you trying to do?
+      description: Describe the moment on the home screen, not only the control you want added.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should TileYou do?
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where does this show up?
+      multiple: true
+      options:
+        - Home tiles
+        - A live tile
+        - All apps
+        - Appearance
+        - Permissions
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Tile size, wallpaper type, or a sketch. No personal messages or photos.

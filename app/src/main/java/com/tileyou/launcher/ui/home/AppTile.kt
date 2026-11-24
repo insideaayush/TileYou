@@ -7,11 +7,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
 import com.tileyou.launcher.model.HomeTile
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
 import com.tileyou.launcher.ui.components.AppGlyph
+import com.tileyou.launcher.ui.theme.LocalIconScale
+import com.tileyou.launcher.ui.theme.iconSizeFor
 
 /** A static app tile: monochrome glyph + bottom-left label (§1 / §4). */
 @Composable
@@ -22,12 +24,18 @@ fun AppTile(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onRemove: () -> Unit,
-    onResize: () -> Unit,
+    onResize: (TileSize) -> Unit,
+    isDragging: Boolean = false,
+    dragTranslation: () -> Offset = { Offset.Zero },
+    onDragStart: () -> Unit = {},
+    onDragDelta: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val app = homeTile.app
     val size = homeTile.tile.size
     val label = app?.label ?: "?"
+    val glyphSize = iconSizeFor(size, LocalIconScale.current)
 
     TileShell(
         role = homeTile.role,
@@ -39,15 +47,14 @@ fun AppTile(
         onLongPress = onLongPress,
         onRemove = onRemove,
         onResize = onResize,
+        isDragging = isDragging,
+        dragTranslation = dragTranslation,
+        onDragStart = onDragStart,
+        onDragDelta = onDragDelta,
+        onDragEnd = onDragEnd,
         modifier = modifier
     ) { onColor ->
         if (app != null) {
-            val glyphSize = when (size) {
-                TileSize.SMALL -> 28.dp
-                TileSize.MEDIUM -> 40.dp
-                TileSize.WIDE -> 32.dp
-                TileSize.STRIP -> 24.dp
-            }
             val alignment = when (size) {
                 TileSize.WIDE, TileSize.STRIP -> Alignment.CenterStart
                 else -> Alignment.Center

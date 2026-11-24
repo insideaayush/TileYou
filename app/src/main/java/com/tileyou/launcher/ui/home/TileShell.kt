@@ -1,54 +1,78 @@
 package com.tileyou.launcher.ui.home
 
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tileyou.launcher.R
 import com.tileyou.launcher.model.TileRole
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
-import com.tileyou.launcher.ui.theme.roleColors
+import com.tileyou.launcher.ui.LocalTileGestureGate
+import com.tileyou.launcher.ui.TileGestureGate
+import com.tileyou.launcher.ui.theme.LocalTilePaint
+import com.tileyou.launcher.ui.theme.tileColors
 import com.tileyou.launcher.ui.theme.tileRadius
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Shared chrome for every tile: tonal role background, correct corner radius,
  * press scale, edit-mode remove + resize handles, and the bottom-left label.
  * The smallest (1×1) tile has no label, matching Lumia small-tile anatomy.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TileShell(
     role: TileRole,
@@ -59,71 +83,366 @@ fun TileShell(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onRemove: () -> Unit,
-    onResize: () -> Unit,
+    onResize: (TileSize) -> Unit,
+    isDragging: Boolean = false,
+    dragTranslation: () -> Offset = { Offset.Zero },
+    onDragStart: () -> Unit = {},
+    onDragDelta: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
+    insetContent: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.(Color) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val (background, onColor) = roleColors(scheme, role)
-    val corner = tileRadius(shape, size)
+    val paint = LocalTilePaint.current
+    val (background, onColor) = tileColors(scheme, role, paint)
+    val corner by animateDpAsState(tileRadius(shape, size), tween(180), label = "corner")
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressedState = remember { mutableStateOf(false) }
+    val pressed by pressedState
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = tween(150),
+        targetValue = when {
+            isDragging -> 1.16f
+            pressed && !isEditMode -> 0.96f
+            else -> 1f
+        },
+        animationSpec = tween(if (isDragging) 140 else 120),
         label = "tilePress"
     )
 
-    BoxWithConstraints(
-        modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(corner))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onTap,
-                onLongClick = onLongPress
-            )
-            .background(background)
-    ) {
-        val horizontal = if (size == TileSize.SMALL) 10.dp else if (size == TileSize.STRIP) 16.dp else 14.dp
-        val vertical = if (size == TileSize.STRIP) 0.dp else if (size == TileSize.SMALL) 12.dp else 16.dp
+    val editing = rememberUpdatedState(isEditMode)
+    val tapState = rememberUpdatedState(onTap)
+    val longPressState = rememberUpdatedState(onLongPress)
+    val dragStartState = rememberUpdatedState(onDragStart)
+    val dragDeltaState = rememberUpdatedState(onDragDelta)
+    val dragEndState = rememberUpdatedState(onDragEnd)
+    val resizeState = rememberUpdatedState(onResize)
+    val tileSize = rememberUpdatedState(size)
+    val originInWindow = remember { mutableStateOf(Offset.Zero) }
+    val gate = LocalTileGestureGate.current
+    val view = LocalView.current
+    val excludePx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    val excludeBack = isEditMode && size != TileSize.STRIP
 
+    Box(
+        modifier = modifier
+            .then(
+                if (excludeBack) {
+                    Modifier.systemGestureExclusion { coords ->
+                        val w = coords.size.width.toFloat()
+                        val h = coords.size.height.toFloat()
+                        Rect(
+                            left = (w - excludePx).coerceAtLeast(0f),
+                            top = (h - excludePx).coerceAtLeast(0f),
+                            right = w,
+                            bottom = h
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .onGloballyPositioned { originInWindow.value = it.positionInWindow() }
+            .semantics {
+                onClick {
+                    tapState.value()
+                    true
+                }
+                onLongClick {
+                    longPressState.value()
+                    true
+                }
+            }
+            .tileGesture(
+                gate = gate,
+                view = view,
+                editing = editing,
+                pressed = pressedState,
+                onTap = tapState,
+                onLongPress = longPressState,
+                onDragStart = dragStartState,
+                onDragDelta = dragDeltaState,
+                onDragEnd = dragEndState,
+                onResize = resizeState,
+                tileSize = tileSize,
+                originInWindow = originInWindow
+            )
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = horizontal, vertical = vertical)
+                .offset {
+                    val pan = dragTranslation()
+                    IntOffset(pan.x.roundToInt(), pan.y.roundToInt())
+                }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin.Center
+                    shadowElevation = if (scale > 1.01f) 16.dp.toPx() else 0f
+                    this.shape = RoundedCornerShape(18.dp)
+                    clip = false
+                }
+                .clip(RoundedCornerShape(corner))
+                .background(background)
         ) {
-            content(onColor)
-            if (label != null && size != TileSize.STRIP && size != TileSize.SMALL) {
-                Text(
-                    text = label,
-                    color = onColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart)
+            val horizontal = when {
+                !insetContent -> 0.dp
+                size == TileSize.SMALL -> 8.dp
+                size == TileSize.STRIP -> 16.dp
+                else -> 12.dp
+            }
+            val vertical = when {
+                !insetContent || size == TileSize.STRIP -> 0.dp
+                size == TileSize.SMALL -> 6.dp
+                else -> 12.dp
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontal, vertical = vertical)
+            ) {
+                content(onColor)
+                if (label != null && size != TileSize.STRIP && size != TileSize.SMALL) {
+                    Text(
+                        text = label,
+                        color = onColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
+                }
+            }
+
+            if (isEditMode && !isDragging) {
+                EditHandle(
+                    icon = Icons.Filled.Close,
+                    description = stringResource(R.string.unpin),
+                    alignment = Alignment.TopEnd,
+                    onClick = onRemove
                 )
+                if (size != TileSize.STRIP) {
+                    ResizeGrip(color = onColor)
+                }
             }
         }
+    }
+}
 
-        if (isEditMode) {
-            EditHandle(
-                icon = Icons.Filled.Close,
-                description = stringResource(R.string.unpin),
-                alignment = Alignment.TopEnd,
-                onClick = onRemove
-            )
-            EditHandle(
-                icon = Icons.Outlined.OpenWith,
-                description = stringResource(R.string.resize),
-                alignment = Alignment.BottomEnd,
-                onClick = onResize
+/**
+ * One finger owns the tile from touch-down through drop. A long press picks the
+ * tile up and keeps dragging; swapping modifiers when edit mode turns on would
+ * drop that finger. The gesture node stays put for the same reason.
+ */
+private fun Modifier.tileGesture(
+    gate: TileGestureGate,
+    view: View,
+    editing: State<Boolean>,
+    pressed: MutableState<Boolean>,
+    onTap: State<() -> Unit>,
+    onLongPress: State<() -> Unit>,
+    onDragStart: State<() -> Unit>,
+    onDragDelta: State<(Offset) -> Unit>,
+    onDragEnd: State<() -> Unit>,
+    onResize: State<(TileSize) -> Unit>,
+    tileSize: State<TileSize>,
+    originInWindow: MutableState<Offset>
+): Modifier = pointerInput(gate) {
+    val handle = 40.dp.toPx()
+    val resizeZone = 36.dp.toPx()
+    val slop = viewConfiguration.touchSlop
+    val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val inEdit = editing.value
+        val onResizeGrip = inEdit &&
+            tileSize.value != TileSize.STRIP &&
+            size.width > 0 &&
+            down.position.x > size.width - resizeZone &&
+            down.position.y > size.height - resizeZone
+        if (onResizeGrip) {
+            gate.dragClaimed = true
+            val startSize = tileSize.value
+            val widthPx = size.width.toFloat()
+            val heightPx = size.height.toFloat()
+            val gapPx = 8.dp.toPx()
+            val startWindow = originInWindow.value + down.position
+            var applied = startSize
+            var moved = false
+            try {
+                down.consume()
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        change.consume()
+                        break
+                    }
+                    change.consume()
+                    val total = originInWindow.value + change.position - startWindow
+                    if (abs(total.x) > slop || abs(total.y) > slop) moved = true
+                    val next = sizeAfterDrag(startSize, widthPx, heightPx, total, gapPx)
+                    if (next != applied) {
+                        applied = next
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onResize.value(next)
+                    }
+                }
+            } finally {
+                gate.dragClaimed = false
+                if (!moved) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onResize.value(nextTapSize(startSize))
+                }
+            }
+            return@awaitEachGesture
+        }
+        val onClose = inEdit && size.width > 0 &&
+            down.position.x > size.width - handle &&
+            down.position.y < handle
+        if (onClose) return@awaitEachGesture
+
+        pressed.value = true
+        var dragging = false
+        fun claim(initial: Offset, enterEdit: Boolean) {
+            dragging = true
+            gate.dragClaimed = true
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            if (enterEdit) onLongPress.value()
+            onDragStart.value()
+            if (initial != Offset.Zero) onDragDelta.value(initial)
+        }
+        try {
+            if (inEdit) {
+                down.consume()
+                var total = Offset.Zero
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        change.consume()
+                        if (!dragging) onTap.value()
+                        break
+                    }
+                    val delta = change.position - change.previousPosition
+                    change.consume()
+                    total += delta
+                    if (!dragging && (abs(total.x) > slop || abs(total.y) > slop)) {
+                        claim(total, enterEdit = false)
+                    } else if (dragging && delta != Offset.Zero) {
+                        onDragDelta.value(delta)
+                    }
+                }
+            } else {
+                var total = Offset.Zero
+                var pickedUp = false
+                try {
+                    withTimeout(longPressTimeout) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || change.isConsumed) return@withTimeout
+                            if (!change.pressed) {
+                                onTap.value()
+                                return@withTimeout
+                            }
+                            total += change.position - change.previousPosition
+                            if (abs(total.x) > slop || abs(total.y) > slop) return@withTimeout
+                        }
+                    }
+                } catch (_: PointerEventTimeoutCancellationException) {
+                    pickedUp = true
+                }
+                if (pickedUp) {
+                    claim(total, enterEdit = true)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        val delta = change.position - change.previousPosition
+                        if (delta != Offset.Zero) onDragDelta.value(delta)
+                    }
+                }
+            }
+        } finally {
+            pressed.value = false
+            if (dragging) {
+                gate.dragClaimed = false
+                onDragEnd.value()
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ResizeGrip(color: Color) {
+    val description = stringResource(R.string.resize)
+    Canvas(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(7.dp)
+            .size(18.dp)
+            .semantics { contentDescription = description }
+    ) {
+        val stroke = 2.dp.toPx()
+        val inset = 1.dp.toPx()
+        val step = 5.5.dp.toPx()
+        repeat(3) { index ->
+            val shift = inset + index * step
+            drawLine(
+                color = color,
+                start = Offset(size.width - shift, size.height - inset),
+                end = Offset(size.width - inset, size.height - shift),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
             )
         }
     }
+}
+
+private fun nextTapSize(size: TileSize): TileSize = when (size) {
+    TileSize.SMALL -> TileSize.MEDIUM
+    TileSize.MEDIUM -> TileSize.WIDE
+    else -> TileSize.SMALL
+}
+
+private fun sizeAfterDrag(
+    start: TileSize,
+    widthPx: Float,
+    heightPx: Float,
+    total: Offset,
+    gapPx: Float
+): TileSize {
+    val cellW = ((widthPx - gapPx * (start.columns - 1)) / start.columns).coerceAtLeast(1f)
+    val cellH = ((heightPx - gapPx * (start.rows - 1)) / start.rows).coerceAtLeast(1f)
+    val cols = (start.columns + total.x / (cellW + gapPx)).coerceIn(1f, 4f)
+    val rows = (start.rows + total.y / (cellH + gapPx)).coerceIn(1f, 2f)
+    val growing = total.x + total.y >= 0f
+    var best = TileSize.SMALL
+    var bestScore = Float.POSITIVE_INFINITY
+    var bestArea = 0
+    for (option in listOf(TileSize.SMALL, TileSize.MEDIUM, TileSize.WIDE)) {
+        val dc = option.columns - cols
+        val dr = option.rows - rows
+        val score = dc * dc + dr * dr
+        val area = option.columns * option.rows
+        val closer = score < bestScore - 0.001f
+        val tied = abs(score - bestScore) <= 0.001f &&
+            (if (growing) area > bestArea else area < bestArea)
+        if (closer || tied) {
+            best = option
+            bestScore = score
+            bestArea = area
+        }
+    }
+    return best
 }
 
 @Composable
