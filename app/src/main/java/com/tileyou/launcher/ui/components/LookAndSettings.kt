@@ -21,7 +21,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import com.tileyou.launcher.R
 
@@ -30,6 +33,8 @@ fun LookAndSettings(
     onOpenCustomize: () -> Unit,
     onOpenTileYouSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
+    onTuneBounds: (Rect) -> Unit = {},
+    onSettingsBounds: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -39,7 +44,9 @@ fun LookAndSettings(
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = CircleShape,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier
+                .size(48.dp)
+                .onGloballyPositioned { onTuneBounds(it.boundsInRoot()) }
         ) {
             IconButton(onClick = onOpenCustomize) {
                 Icon(
@@ -52,7 +59,8 @@ fun LookAndSettings(
         }
         SettingsButton(
             onTileYou = onOpenTileYouSettings,
-            onSystem = onOpenSystemSettings
+            onSystem = onOpenSystemSettings,
+            onBounds = onSettingsBounds
         )
     }
 }
@@ -60,14 +68,17 @@ fun LookAndSettings(
 @Composable
 fun SettingsButton(
     onTileYou: () -> Unit,
-    onSystem: () -> Unit
+    onSystem: () -> Unit,
+    onBounds: (Rect) -> Unit = {}
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = CircleShape,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier
+                .size(48.dp)
+                .onGloballyPositioned { onBounds(it.boundsInRoot()) }
         ) {
             IconButton(onClick = { open = true }) {
                 Icon(

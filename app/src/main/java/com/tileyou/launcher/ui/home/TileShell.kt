@@ -60,8 +60,10 @@ import com.tileyou.launcher.R
 import com.tileyou.launcher.model.TileRole
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
+import com.tileyou.launcher.model.gridColumnsFor
 import com.tileyou.launcher.ui.LocalTileGestureGate
 import com.tileyou.launcher.ui.TileGestureGate
+import com.tileyou.launcher.ui.theme.LocalMidColumns
 import com.tileyou.launcher.ui.theme.LocalTilePaint
 import com.tileyou.launcher.ui.theme.tileColors
 import com.tileyou.launcher.ui.theme.tileRadius
@@ -122,7 +124,8 @@ fun TileShell(
     val gate = LocalTileGestureGate.current
     val view = LocalView.current
     val excludePx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
-    val excludeBack = isEditMode && size != TileSize.STRIP
+    val gridColumns = gridColumnsFor(LocalMidColumns.current)
+    val excludeBack = isEditMode
 
     Box(
         modifier = modifier
@@ -165,6 +168,7 @@ fun TileShell(
                 onDragEnd = dragEndState,
                 onResize = resizeState,
                 tileSize = tileSize,
+                gridColumns = gridColumns,
                 originInWindow = originInWindow
             )
     ) {
@@ -224,9 +228,7 @@ fun TileShell(
                     alignment = Alignment.TopEnd,
                     onClick = onRemove
                 )
-                if (size != TileSize.STRIP) {
-                    ResizeGrip(color = onColor)
-                }
+                ResizeGrip(color = onColor)
             }
         }
     }
@@ -249,17 +251,18 @@ private fun Modifier.tileGesture(
     onDragEnd: State<() -> Unit>,
     onResize: State<(TileSize) -> Unit>,
     tileSize: State<TileSize>,
+    gridColumns: Int,
     originInWindow: MutableState<Offset>
-): Modifier = pointerInput(gate) {
-    val handle = 40.dp.toPx()
-    val resizeZone = 36.dp.toPx()
+): Modifier = pointerInput(gate, gridColumns) {
     val slop = viewConfiguration.touchSlop
     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
     awaitEachGesture {
+        val half = (size.height / 2f).coerceAtLeast(1f)
+        val handle = minOf(40.dp.toPx(), half)
+        val resizeZone = minOf(36.dp.toPx(), half)
         val down = awaitFirstDown(requireUnconsumed = false)
         val inEdit = editing.value
         val onResizeGrip = inEdit &&
-            tileSize.value != TileSize.STRIP &&
             size.width > 0 &&
             down.position.x > size.width - resizeZone &&
             down.position.y > size.height - resizeZone
@@ -284,7 +287,7 @@ private fun Modifier.tileGesture(
                     change.consume()
                     val total = originInWindow.value + change.position - startWindow
                     if (abs(total.x) > slop || abs(total.y) > slop) moved = true
-                    val next = sizeAfterDrag(startSize, widthPx, heightPx, total, gapPx)
+                    val next = sizeAfterDrag(startSize, widthPx, heightPx, total, gapPx, gridColumns)
                     if (next != applied) {
                         applied = next
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -410,7 +413,8 @@ private fun BoxScope.ResizeGrip(color: Color) {
 private fun nextTapSize(size: TileSize): TileSize = when (size) {
     TileSize.SMALL -> TileSize.MEDIUM
     TileSize.MEDIUM -> TileSize.WIDE
-    else -> TileSize.SMALL
+    TileSize.WIDE -> TileSize.STRIP
+    TileSize.STRIP -> TileSize.SMALL
 }
 
 private fun sizeAfterDrag(
@@ -418,21 +422,26 @@ private fun sizeAfterDrag(
     widthPx: Float,
     heightPx: Float,
     total: Offset,
-    gapPx: Float
+    gapPx: Float,
+    gridColumns: Int
 ): TileSize {
-    val cellW = ((widthPx - gapPx * (start.columns - 1)) / start.columns).coerceAtLeast(1f)
-    val cellH = ((heightPx - gapPx * (start.rows - 1)) / start.rows).coerceAtLeast(1f)
-    val cols = (start.columns + total.x / (cellW + gapPx)).coerceIn(1f, 4f)
-    val rows = (start.rows + total.y / (cellH + gapPx)).coerceIn(1f, 2f)
+    val spanCols = start.spanColumns(gridColumns)
+    val spanRows = start.spanRows(gridColumns)
+    val cellW = ((widthPx - gapPx * (spanCols - 1)) / spanCols).coerceAtLeast(1f)
+    val cellH = ((heightPx - gapPx * (spanRows - 1)) / spanRows).coerceAtLeast(1f)
+    val cols = (spanCols + total.x / (cellW + gapPx)).coerceIn(1f, gridColumns.toFloat())
+    val rows = (spanRows + total.y / (cellH + gapPx)).coerceIn(1f, 2f)
     val growing = total.x + total.y >= 0f
     var best = TileSize.SMALL
     var bestScore = Float.POSITIVE_INFINITY
     var bestArea = 0
-    for (option in listOf(TileSize.SMALL, TileSize.MEDIUM, TileSize.WIDE)) {
-        val dc = option.columns - cols
-        val dr = option.rows - rows
+    for (option in TileSize.entries) {
+        val optionCols = option.spanColumns(gridColumns)
+        val optionRows = option.spanRows(gridColumns)
+        val dc = optionCols - cols
+        val dr = optionRows - rows
         val score = dc * dc + dr * dr
-        val area = option.columns * option.rows
+        val area = optionCols * optionRows
         val closer = score < bestScore - 0.001f
         val tied = abs(score - bestScore) <= 0.001f &&
             (if (growing) area > bestArea else area < bestArea)

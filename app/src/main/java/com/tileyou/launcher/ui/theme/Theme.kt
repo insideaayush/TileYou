@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -42,14 +44,15 @@ val TileTypography = Typography(
 fun TileYouTheme(
     darkMode: DarkMode = DarkMode.SYSTEM,
     theme: TileTheme = TileTheme.SYSTEM,
+    accentSeed: Color? = null,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
     val dark = darkMode.isDark(systemDark)
     val context = LocalContext.current
     val wallpaperGeneration = rememberWallpaperGeneration()
-    val colorScheme = remember(theme, dark, wallpaperGeneration) {
-        tileColorScheme(context, theme, dark)
+    val colorScheme = remember(theme, dark, wallpaperGeneration, accentSeed) {
+        tileColorScheme(context, theme, dark, accentSeed?.let { it.toArgb() })
     }
 
     MaterialTheme(

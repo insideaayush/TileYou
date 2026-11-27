@@ -11,7 +11,7 @@ import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
 
 /** How home tiles are filled. Theme uses the Monet scheme. Frost is separate. */
-enum class TileFill { THEME, CUSTOM }
+enum class TileFill { THEME, CUSTOM, SINGLE }
 
 /** Starting point for a custom set of the four tile colors. */
 val DefaultCustomTileColors = listOf(
@@ -50,13 +50,25 @@ fun TileRole.customIndex(): Int = when (this) {
     TileRole.CONTAINER -> 3
 }
 
+private fun paintColor(bg: Color): Pair<Color, Color> {
+    val ink = if (bg.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
+    return bg to ink
+}
+
+/** Accent seed for custom and single. Preset palettes use the second swatch for that accent. */
+fun accentSeed(fill: TileFill, colors: List<Color>): Color? {
+    if (fill == TileFill.THEME) return null
+    return colors.getOrNull(1) ?: colors.firstOrNull()
+}
+
 fun tileColors(scheme: ColorScheme, role: TileRole, paint: TilePaint): Pair<Color, Color> {
     val (base, on) = when (paint.fill) {
-        TileFill.CUSTOM -> {
-            val bg = paint.custom.getOrElse(role.customIndex()) { DefaultCustomTileColors[role.customIndex()] }
-            val ink = if (bg.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
-            bg to ink
-        }
+        TileFill.SINGLE -> paintColor(
+            paint.custom.firstOrNull() ?: DefaultCustomTileColors.first()
+        )
+        TileFill.CUSTOM -> paintColor(
+            paint.custom.getOrElse(role.customIndex()) { DefaultCustomTileColors[role.customIndex()] }
+        )
         TileFill.THEME -> roleColors(scheme, role)
     }
     if (!paint.frosted) return base to on

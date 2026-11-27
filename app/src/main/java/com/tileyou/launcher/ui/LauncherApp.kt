@@ -1,6 +1,7 @@
 package com.tileyou.launcher.ui
 
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -60,9 +62,13 @@ import com.tileyou.launcher.ui.drawer.AppDrawer
 import com.tileyou.launcher.ui.edit.LookPanel
 import com.tileyou.launcher.ui.edit.PersonalizeSheet
 import com.tileyou.launcher.ui.home.HomeScreen
+import com.tileyou.launcher.ui.intro.GuideAnchors
+import com.tileyou.launcher.ui.intro.WelcomeGuide
 import com.tileyou.launcher.ui.theme.BackgroundKind
+import com.tileyou.launcher.ui.theme.accentSeed
 import com.tileyou.launcher.ui.theme.LauncherBackdrop
 import com.tileyou.launcher.ui.theme.LocalIconScale
+import com.tileyou.launcher.ui.theme.LocalMidColumns
 import com.tileyou.launcher.ui.theme.LocalLiveTiles
 import com.tileyou.launcher.ui.theme.LocalTilePaint
 import com.tileyou.launcher.ui.theme.LocalTileShape
@@ -90,6 +96,9 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     val wallpaperBlurred by viewModel.wallpaperBlurred.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val iconScale by viewModel.iconScale.collectAsStateWithLifecycle()
+    val homeColumns by viewModel.homeColumns.collectAsStateWithLifecycle()
+    val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val introDone by viewModel.introDone.collectAsStateWithLifecycle()
 
     var focusSearch by remember { mutableStateOf(false) }
     var showPersonalize by remember { mutableStateOf(false) }
@@ -99,6 +108,10 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     var lookVisible by remember { mutableStateOf(false) }
     var accessTick by remember { mutableIntStateOf(0) }
     var pendingPermission by remember { mutableStateOf<String?>(null) }
+    var introAllowing by remember { mutableStateOf(false) }
+    var introAccessDone by remember { mutableStateOf(false) }
+    var introEpoch by remember { mutableIntStateOf(0) }
+    var guideAnchors by remember { mutableStateOf(GuideAnchors()) }
     val progress = remember { Animatable(0f) }
     val settingsProgress = remember { Animatable(0f) }
     val lookProgress = remember { Animatable(0f) }
@@ -139,19 +152,35 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessTick++
                 LiveCenter.refresh(context)
+                viewModel.refreshShortcuts()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val homeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        accessTick++
+    }
+    val isHome = remember(accessTick) {
+        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    }
     val livePermissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         LiveCenter.refresh(context)
-        maybeAskNotificationAccess(context, homeTiles.map { it.tile.packageName })
+        if (introAllowing) {
+            introAllowing = false
+            val packages = homeTiles.map { it.tile.packageName }
+            if (LiveCenter.wantsListener(packages) && !LiveCenter.listenerEnabled(context)) {
+                context.startActivity(LiveCenter.notificationSettingsIntent(context))
+            }
+            introAccessDone = true
+        } else {
+            maybeAskNotificationAccess(context, homeTiles.map { it.tile.packageName })
+        }
     }
-    LaunchedEffect(liveTiles, homeTiles.map { it.tile.packageName }) {
-        if (!liveTiles) return@LaunchedEffect
+    LaunchedEffect(liveTiles, homeTiles.map { it.tile.packageName }, introDone) {
+        if (introDone != true || !liveTiles) return@LaunchedEffect
         val packages = homeTiles.map { it.tile.packageName }
         val needed = LiveCenter.missingPermissions(context, packages)
         val prefs = context.getSharedPreferences("tileyou_live", Context.MODE_PRIVATE)
@@ -167,7 +196,11 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
         stiffness = Spring.StiffnessMedium
     )
 
-    TileYouTheme(darkMode = darkMode, theme = theme) {
+    TileYouTheme(
+        darkMode = darkMode,
+        theme = theme,
+        accentSeed = accentSeed(tileFill, customTileColors)
+    ) {
         val view = LocalView.current
         val dark = darkMode.isDark(isSystemInDarkTheme())
         val onClearWallpaper = background.showsClearWallpaper
@@ -210,7 +243,9 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             }
         }
         val tileGestureGate = remember { TileGestureGate() }
-        val pagingEnabled = rememberUpdatedState(!isEditMode && !showPersonalize && !showLook)
+        val pagingEnabled = rememberUpdatedState(
+            introDone == true && !isEditMode && !showPersonalize && !showLook
+        )
         LaunchedEffect(showPersonalize, showLook) {
             if (showPersonalize) {
                 settingsVisible = true
@@ -232,6 +267,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             LocalTileShape provides shape,
             LocalLiveTiles provides liveTiles,
             LocalIconScale provides iconScale,
+            LocalMidColumns provides homeColumns,
             LocalTilePaint provides TilePaint(
                 fill = tileFill,
                 custom = customTileColors,
@@ -274,7 +310,8 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                     isEditMode = isEditMode,
                     onTileTap = { homeTile ->
                         if (isEditMode) viewModel.setEditMode(false)
-                        else homeTile.app?.let(viewModel::launch)
+                        else homeTile.shortcut?.let(viewModel::launchShortcut)
+                            ?: homeTile.app?.let(viewModel::launch)
                     },
                     onTileLongPress = { viewModel.setEditMode(true) },
                     onRemoveTile = viewModel::unpin,
@@ -295,10 +332,14 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                     onClearWallpaper = onClearWallpaper,
                     wallpaperDarkText = wallpaperDarkText,
                     solidDarkText = solidDarkText,
+                    midColumns = homeColumns,
                     onOpenAllApps = {
                         focusSearch = false
                         scope.launch { progress.animateTo(1f, settle) }
                     },
+                    onTuneBounds = { guideAnchors = guideAnchors.copy(tune = it) },
+                    onSettingsBounds = { guideAnchors = guideAnchors.copy(settings = it) },
+                    onTileBounds = { guideAnchors = guideAnchors.copy(tile = it) },
                     modifier = Modifier
                         .fillMaxSize()
                         .offset { IntOffset(-(progress.value * width).roundToInt(), 0) }
@@ -306,14 +347,24 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
 
                 AppDrawer(
                     apps = viewModel.allApps,
-                    pinnedPackages = homeTiles.map { it.tile.packageName }.toSet(),
+                    pinnedPackages = homeTiles
+                        .filter { it.tile.shortcutId == null }
+                        .map { it.tile.packageName }
+                        .toSet(),
+                    pinnedActionIds = homeTiles.mapNotNull { home ->
+                        home.tile.shortcutId?.let { home.tile.id }
+                    }.toSet(),
+                    shortcuts = shortcuts,
                     focusSearch = focusSearch,
                     onLaunch = viewModel::launch,
                     onPin = { viewModel.pin(it.packageName) },
                     onUnpin = { pkg ->
-                        homeTiles.firstOrNull { it.tile.packageName == pkg }
+                        homeTiles.firstOrNull { it.tile.packageName == pkg && it.tile.shortcutId == null }
                             ?.let { viewModel.unpin(it.tile) }
                     },
+                    onPinShortcut = viewModel::pinShortcut,
+                    onUnpinShortcut = viewModel::unpinShortcut,
+                    onLaunchShortcut = viewModel::launchShortcut,
                     onAppInfo = viewModel::openAppInfo,
                     onUninstall = viewModel::uninstall,
                     onClearWallpaper = onClearWallpaper,
@@ -376,6 +427,16 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                         onManageNotifications = {
                             context.startActivity(LiveCenter.notificationSettingsIntent(context))
                         },
+                        onReplayTutorial = {
+                            lookFromSettings = false
+                            showLook = false
+                            showPersonalize = false
+                            focusSearch = false
+                            introAccessDone = false
+                            introEpoch++
+                            scope.launch { progress.snapTo(0f) }
+                            viewModel.replayIntro()
+                        },
                         onDismiss = { showPersonalize = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -408,6 +469,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                         frostTint = frostTint,
                         customTileColors = customTileColors,
                         iconScale = iconScale,
+                        homeColumns = homeColumns,
                         onShape = viewModel::setShape,
                         onDarkMode = viewModel::setDarkMode,
                         onLiveTiles = viewModel::setLiveTiles,
@@ -418,8 +480,10 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                         onFrostTint = viewModel::setFrostTint,
                         onBeginCustom = viewModel::beginCustomTiles,
                         onCustomTileColor = viewModel::setCustomTileColor,
+                        onSingleColor = viewModel::useSingleTileColor,
                         onTheme = viewModel::setTheme,
                         onIconScale = viewModel::setIconScale,
+                        onHomeColumns = viewModel::setHomeColumns,
                         onChangeWallpaper = {
                             wallpaperPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                         },
@@ -437,6 +501,60 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                                 translationY = (1f - lookProgress.value) * size.height
                             }
                     )
+                }
+            }
+            if (introDone == false) {
+                val packages = homeTiles.map { it.tile.packageName }
+                val needsAccess = LiveCenter.missingPermissions(context, packages).isNotEmpty() ||
+                    (LiveCenter.wantsListener(packages) && !LiveCenter.listenerEnabled(context))
+                key(introEpoch) {
+                WelcomeGuide(
+                    anchors = guideAnchors,
+                    needsAccess = needsAccess,
+                    accessDone = introAccessDone,
+                    isHome = isHome,
+                    onAllow = {
+                        val needed = LiveCenter.missingPermissions(context, packages)
+                        if (needed.isNotEmpty()) {
+                            introAllowing = true
+                            livePermissions.launch(needed.toTypedArray())
+                        } else {
+                            if (LiveCenter.wantsListener(packages) && !LiveCenter.listenerEnabled(context)) {
+                                context.startActivity(LiveCenter.notificationSettingsIntent(context))
+                            }
+                            introAccessDone = true
+                        }
+                    },
+                    onFinish = {
+                        context.getSharedPreferences("tileyou_live", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("runtime_asked", true)
+                            .putBoolean("listener_asked", true)
+                            .apply()
+                        viewModel.finishIntro()
+                    },
+                    onSetHome = {
+                        scope.launch {
+                            context.getSharedPreferences("tileyou_live", Context.MODE_PRIVATE)
+                                .edit()
+                                .putBoolean("runtime_asked", true)
+                                .putBoolean("listener_asked", true)
+                                .commit()
+                            viewModel.finishIntroNow()
+                            val roleManager = context.getSystemService(RoleManager::class.java)
+                            if (roleManager != null &&
+                                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                            ) {
+                                homeLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                            } else {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                )
                 }
             }
         }

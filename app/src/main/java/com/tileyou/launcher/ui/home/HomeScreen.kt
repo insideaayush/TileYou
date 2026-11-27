@@ -40,6 +40,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +63,7 @@ import com.tileyou.launcher.model.PlacedTile
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
+import com.tileyou.launcher.model.gridColumnsFor
 import com.tileyou.launcher.model.packTiles
 import com.tileyou.launcher.live.LiveKind
 import com.tileyou.launcher.live.liveKind
@@ -100,9 +104,13 @@ fun HomeScreen(
     onOpenSystemSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenAllApps: () -> Unit,
+    onTuneBounds: (Rect) -> Unit = {},
+    onSettingsBounds: (Rect) -> Unit = {},
+    onTileBounds: (Rect) -> Unit = {},
     onClearWallpaper: Boolean = false,
     wallpaperDarkText: Boolean = false,
     solidDarkText: Boolean? = null,
+    midColumns: Int = 2,
     modifier: Modifier = Modifier
 ) {
     val shape = LocalTileShape.current
@@ -149,6 +157,8 @@ fun HomeScreen(
                 onOpenCustomize = onOpenCustomize,
                 onOpenTileYouSettings = onOpenTileYouSettings,
                 onOpenSystemSettings = onOpenSystemSettings,
+                onTuneBounds = onTuneBounds,
+                onSettingsBounds = onSettingsBounds,
                 onDoneEditing = onDoneEditing
             )
             Spacer(Modifier.height(12.dp))
@@ -168,7 +178,9 @@ fun HomeScreen(
                 onRemoveTile = onRemoveTile,
                 onResizeTile = onResizeTile,
                 onMoveTile = onMoveTile,
-                onDragFinished = onDragFinished
+                onDragFinished = onDragFinished,
+                onTileBounds = onTileBounds,
+                midColumns = midColumns
             )
             Spacer(Modifier.height(96.dp).navigationBarsPadding())
         }
@@ -193,6 +205,8 @@ private fun Header(
     onOpenCustomize: () -> Unit,
     onOpenTileYouSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
+    onTuneBounds: (Rect) -> Unit,
+    onSettingsBounds: (Rect) -> Unit,
     onDoneEditing: () -> Unit
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -269,7 +283,9 @@ private fun Header(
             LookAndSettings(
                 onOpenCustomize = onOpenCustomize,
                 onOpenTileYouSettings = onOpenTileYouSettings,
-                onOpenSystemSettings = onOpenSystemSettings
+                onOpenSystemSettings = onOpenSystemSettings,
+                onTuneBounds = onTuneBounds,
+                onSettingsBounds = onSettingsBounds
             )
         }
     }
@@ -289,11 +305,12 @@ private fun TileGrid(
     onRemoveTile: (Tile) -> Unit,
     onResizeTile: (Tile, TileSize) -> Unit,
     onMoveTile: (String, Int) -> Unit,
-    onDragFinished: () -> Unit
+    onDragFinished: () -> Unit,
+    onTileBounds: (Rect) -> Unit,
+    midColumns: Int
 ) {
-    val columns = 4
+    val columns = gridColumnsFor(midColumns)
     val gap = 8.dp
-    val rowHeight = 80.dp
     val move: AnimationSpec<Dp> = remember {
         tween(durationMillis = 180, easing = FastOutSlowInEasing)
     }
@@ -307,6 +324,9 @@ private fun TileGrid(
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cellSize = (maxWidth - gap * (columns - 1)) / columns
+        // A square cell makes small and medium tiles square. The gap cancels on
+        // a 2×2 medium tile, so its outer shape is square too.
+        val rowHeight = cellSize
         val tiles = homeTiles.map { it.tile }
         val fromIndex = draggingId?.let { id -> tiles.indexOfFirst { it.id == id } } ?: -1
         val shown = if (fromIndex >= 0 && hoverIndex in tiles.indices && hoverIndex != fromIndex) {
@@ -314,7 +334,8 @@ private fun TileGrid(
         } else {
             packTiles(tiles, columns)
         }
-        val totalRows = shown.maxOfOrNull { it.row + it.tile.size.rows } ?: 0
+        val totalRows = shown.maxOfOrNull { it.row + it.tile.size.spanRows(columns) } ?: 0
+        val anchorId = shown.minByOrNull { it.row * 8 + it.col }?.tile?.id
         val gridHeight by animateDpAsState(
             targetValue = rowHeight * totalRows + gap * maxOf(0, totalRows - 1),
             animationSpec = move,
@@ -335,7 +356,8 @@ private fun TileGrid(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 48.dp),
+                    .padding(vertical = 48.dp)
+                    .onGloballyPositioned { onTileBounds(it.boundsInRoot()) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -357,14 +379,23 @@ private fun TileGrid(
                     key(id) {
                         val targetX = (cellSize + gap) * placedTile.col
                         val targetY = (rowHeight + gap) * placedTile.row
-                        val targetW = cellSize * placedTile.tile.size.columns + gap * (placedTile.tile.size.columns - 1)
-                        val targetH = rowHeight * placedTile.tile.size.rows + gap * (placedTile.tile.size.rows - 1)
+                        val span = placedTile.tile.size.spanColumns(columns)
+                        val rows = placedTile.tile.size.spanRows(columns)
+                        val targetW = cellSize * span + gap * (span - 1)
+                        val targetH = rowHeight * rows + gap * (rows - 1)
                         val posSpec = if (dragging) snap() else move
                         val animX by animateDpAsState(targetX, posSpec, label = "x")
                         val animY by animateDpAsState(targetY, posSpec, label = "y")
                         val w by animateDpAsState(targetW, move, label = "w")
                         val h by animateDpAsState(targetH, move, label = "h")
                         val tileModifier = Modifier
+                            .then(
+                                if (id == anchorId) {
+                                    Modifier.onGloballyPositioned { onTileBounds(it.boundsInRoot()) }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .zIndex(if (dragging) 2f else 0f)
                             .offset {
                                 if (draggingId == id) {
@@ -385,10 +416,12 @@ private fun TileGrid(
                         val dragDelta: (Offset) -> Unit = drag@{ delta ->
                             finger.value += delta
                             val item = tiles.firstOrNull { it.id == id } ?: return@drag
+                            val span = item.size.spanColumns(columns)
+                            val rows = item.size.spanRows(columns)
                             val half = with(density) {
                                 Offset(
-                                    (cellSize * item.size.columns + gap * (item.size.columns - 1)).toPx(),
-                                    (rowHeight * item.size.rows + gap * (item.size.rows - 1)).toPx()
+                                    (cellSize * span + gap * (span - 1)).toPx(),
+                                    (rowHeight * rows + gap * (rows - 1)).toPx()
                                 )
                             } / 2f
                             val next = bestInsertion(
@@ -399,7 +432,8 @@ private fun TileGrid(
                                 rowHeight = rowHeight,
                                 gap = gap,
                                 density = density,
-                                current = hoverIndex
+                                current = hoverIndex,
+                                columns = columns
                             )
                             if (next != hoverIndex) hoverIndex = next
                         }
@@ -431,7 +465,11 @@ private fun TileGrid(
                             }
                         }
 
-                        val kind = if (liveEnabled) liveKind(placedTile.tile.packageName) else null
+                        val kind = if (liveEnabled && placedTile.tile.shortcutId == null) {
+                            liveKind(placedTile.tile.packageName)
+                        } else {
+                            null
+                        }
                         if (kind == LiveKind.CLOCK) {
                             ClockTile(
                                 tile = placedTile.tile,
@@ -510,14 +548,15 @@ private fun bestInsertion(
     rowHeight: Dp,
     gap: Dp,
     density: Density,
-    current: Int
+    current: Int,
+    columns: Int
 ): Int {
     val from = tiles.indexOfFirst { it.id == draggingId }
     if (from < 0) return current
     val stay = if (current in tiles.indices) current else from
     fun distance(index: Int): Float {
-        val placed = packTiles(movedTiles(tiles, from, index))
-        val slot = slotCenter(placed, draggingId, cellSize, rowHeight, gap, density)
+        val placed = packTiles(movedTiles(tiles, from, index), columns)
+        val slot = slotCenter(placed, draggingId, cellSize, rowHeight, gap, density, columns)
         val dx = slot.x - center.x
         val dy = slot.y - center.y
         return sqrt(dx * dx + dy * dy)
@@ -543,16 +582,19 @@ private fun slotCenter(
     cellSize: Dp,
     rowHeight: Dp,
     gap: Dp,
-    density: Density
+    density: Density,
+    columns: Int
 ): Offset {
     val item = placed.firstOrNull { it.tile.id == id } ?: return Offset.Zero
+    val span = item.tile.size.spanColumns(columns)
+    val rows = item.tile.size.spanRows(columns)
     val topLeft = with(density) {
         Offset(((cellSize + gap) * item.col).toPx(), ((rowHeight + gap) * item.row).toPx())
     }
     val size = with(density) {
         Offset(
-            (cellSize * item.tile.size.columns + gap * (item.tile.size.columns - 1)).toPx(),
-            (rowHeight * item.tile.size.rows + gap * (item.tile.size.rows - 1)).toPx()
+            (cellSize * span + gap * (span - 1)).toPx(),
+            (rowHeight * rows + gap * (rows - 1)).toPx()
         )
     }
     return topLeft + size / 2f

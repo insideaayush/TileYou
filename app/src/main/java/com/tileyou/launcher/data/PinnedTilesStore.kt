@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileSize
+import com.tileyou.launcher.model.tileId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -36,12 +37,15 @@ class PinnedTilesStore(private val context: Context) {
     private fun encode(tiles: List<Tile>): String {
         val array = JSONArray()
         tiles.forEach { tile ->
-            array.put(
-                JSONObject()
-                    .put("package", tile.packageName)
-                    .put("size", tile.size.name)
-                    .put("order", tile.order)
-            )
+            val obj = JSONObject()
+                .put("package", tile.packageName)
+                .put("size", tile.size.name)
+                .put("order", tile.order)
+            if (!tile.shortcutId.isNullOrBlank()) {
+                obj.put("shortcut", tile.shortcutId)
+                obj.put("label", tile.shortcutLabel.orEmpty())
+            }
+            array.put(obj)
         }
         return array.toString()
     }
@@ -54,12 +58,15 @@ class PinnedTilesStore(private val context: Context) {
                 val obj = array.optJSONObject(index) ?: return@mapNotNull null
                 val packageName = obj.optString("package").takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
+                val shortcutId = obj.optString("shortcut").takeIf { it.isNotBlank() }
                 Tile(
-                    id = packageName,
+                    id = tileId(packageName, shortcutId),
                     packageName = packageName,
                     size = runCatching { TileSize.valueOf(obj.optString("size")) }
                         .getOrDefault(TileSize.MEDIUM),
-                    order = obj.optInt("order", 0)
+                    order = obj.optInt("order", 0),
+                    shortcutId = shortcutId,
+                    shortcutLabel = obj.optString("label").takeIf { it.isNotBlank() }
                 )
             }
         } catch (e: Exception) {

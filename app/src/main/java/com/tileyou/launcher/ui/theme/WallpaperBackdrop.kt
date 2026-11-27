@@ -46,6 +46,7 @@ import kotlinx.coroutines.sync.withLock
  * The system blur behind the window turns itself off whenever another window
  * appears, which flashes the sharp wallpaper. Android also refuses to hand a
  * launcher the current wallpaper file, so the picture is the one chosen here.
+ * Choosing one here writes the same picture to the home and lock screens.
  */
 class WallpaperBackdrop(context: Context) {
     private val app = context.applicationContext
@@ -70,7 +71,7 @@ class WallpaperBackdrop(context: Context) {
         scope.launch(Dispatchers.IO) { ensureWallpaper() }
         val manager = WallpaperManager.getInstance(app)
         val colorsListener = WallpaperManager.OnColorsChangedListener { _, which ->
-            if (which == 0 || which and WallpaperManager.FLAG_SYSTEM != 0) {
+            if (which == 0 || which and (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK) != 0) {
                 scope.launch(Dispatchers.IO) { ensureWallpaper() }
             }
         }
@@ -148,12 +149,11 @@ class WallpaperBackdrop(context: Context) {
                     incoming.delete()
                 }
                 val manager = WallpaperManager.getInstance(app)
-                runCatching {
-                    source.inputStream().use { stream ->
-                        manager.setStream(stream, null, true, WallpaperManager.FLAG_SYSTEM)
-                    }
+                applyToHomeAndLock(manager)
+                currentWallpaperId()?.let {
+                    idFile.writeText(it.toString())
+                    shownId = it
                 }
-                currentWallpaperId()?.let { idFile.writeText(it.toString()) }
             } finally {
                 applying = false
             }
@@ -164,6 +164,28 @@ class WallpaperBackdrop(context: Context) {
         val fitted = bitmap.fit(MAX_EDGE)
         softState.value = fitted.softened().asImageBitmap()
         imageState.value = fitted.asImageBitmap()
+    }
+
+    /** The system wallpaper screen shows the same picture on the home and lock screens. */
+    private fun applyToHomeAndLock(manager: WallpaperManager) {
+        val both = WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+        val combined = runCatching {
+            source.inputStream().use { stream ->
+                manager.setStream(stream, null, true, both)
+            }
+        }
+        if (combined.isSuccess) return
+        Log.w(TAG, "set home and lock wallpaper", combined.exceptionOrNull())
+        runCatching {
+            source.inputStream().use { stream ->
+                manager.setStream(stream, null, true, WallpaperManager.FLAG_SYSTEM)
+            }
+        }.onFailure { Log.w(TAG, "set home wallpaper", it) }
+        runCatching {
+            source.inputStream().use { stream ->
+                manager.setStream(stream, null, true, WallpaperManager.FLAG_LOCK)
+            }
+        }.onFailure { Log.w(TAG, "set lock wallpaper", it) }
     }
 
     private fun readSystemWallpaper(): Bitmap? {

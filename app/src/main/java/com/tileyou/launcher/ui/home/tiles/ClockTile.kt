@@ -28,6 +28,7 @@ import com.tileyou.launcher.ui.components.AppGlyph
 import com.tileyou.launcher.ui.home.TileShell
 import com.tileyou.launcher.ui.live.liveFaceVisible
 import com.tileyou.launcher.ui.theme.LocalIconScale
+import com.tileyou.launcher.ui.theme.LocalMidColumns
 import com.tileyou.launcher.ui.theme.iconSizeFor
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,7 +73,7 @@ fun ClockTile(
     }
     val showB = !isEditMode && liveFaceVisible(tick, tile.order)
     val isSmall = tile.size == TileSize.SMALL
-    val glyphSize = iconSizeFor(tile.size, LocalIconScale.current)
+    val glyphSize = iconSizeFor(tile.size, LocalIconScale.current, LocalMidColumns.current)
 
     TileShell(
         role = roleForOrder(tile.order),

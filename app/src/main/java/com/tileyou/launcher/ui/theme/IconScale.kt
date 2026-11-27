@@ -3,6 +3,7 @@ package com.tileyou.launcher.ui.theme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tileyou.launcher.model.DefaultMidColumns
 import com.tileyou.launcher.model.TileSize
 
 /** Smallest glyph scale. Matches the previous "small" step. */
@@ -19,12 +20,16 @@ const val IconScaleMax = 2.16f
 
 val LocalIconScale = staticCompositionLocalOf { IconScaleDefault }
 
-fun iconSizeFor(tileSize: TileSize, factor: Float): Dp {
+/** How many mid-size tiles fit across the home screen. */
+val LocalMidColumns = staticCompositionLocalOf { DefaultMidColumns }
+
+fun iconSizeFor(tileSize: TileSize, factor: Float, midColumns: Int = DefaultMidColumns): Dp {
     val base = when (tileSize) {
         TileSize.SMALL -> 40.dp
         TileSize.MEDIUM -> 56.dp
         TileSize.WIDE -> 48.dp
         TileSize.STRIP -> 36.dp
     }
-    return base * factor.coerceIn(IconScaleMin, IconScaleMax)
+    val fit = 2f / midColumns.coerceIn(2, 4)
+    return base * factor.coerceIn(IconScaleMin, IconScaleMax) * fit
 }

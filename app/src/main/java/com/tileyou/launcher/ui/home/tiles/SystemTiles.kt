@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +54,7 @@ import com.tileyou.launcher.ui.components.AppGlyph
 import com.tileyou.launcher.ui.home.TileShell
 import com.tileyou.launcher.ui.live.liveFaceVisible
 import com.tileyou.launcher.ui.theme.LocalIconScale
+import com.tileyou.launcher.ui.theme.LocalMidColumns
 import com.tileyou.launcher.ui.theme.iconSizeFor
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -94,7 +97,7 @@ fun SystemLiveTile(
         (kind == LiveKind.MUSIC && playingHere != null && tile.size != TileSize.SMALL) ||
             liveFaceVisible(tick, tile.order)
         )
-    val glyphSize = iconSizeFor(tile.size, LocalIconScale.current)
+    val glyphSize = iconSizeFor(tile.size, LocalIconScale.current, LocalMidColumns.current)
 
     TileShell(
         role = roleForOrder(tile.order),
@@ -258,22 +261,34 @@ private fun CalendarFace(event: NextEvent?, size: TileSize, onColor: Color) {
         }
         return
     }
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text(weekday, color = onColor.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
-            Text(
-                today.dayOfMonth.toString(),
-                color = onColor,
-                fontSize = if (size == TileSize.WIDE) 44.sp else 32.sp,
-                fontWeight = FontWeight.Light,
-                maxLines = 1
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val short = size != TileSize.WIDE && maxHeight < 64.dp
+        val daySize = when {
+            size == TileSize.WIDE -> 44.sp
+            short -> 22.sp
+            else -> 32.sp
         }
-        if (event != null) {
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text(event.title, color = onColor, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = if (size == TileSize.WIDE) 2 else 1, overflow = TextOverflow.Ellipsis)
-                Text(event.whenLabel, color = onColor.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                if (!short) {
+                    Text(weekday, color = onColor.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1)
+                }
+                Text(
+                    today.dayOfMonth.toString(),
+                    color = onColor,
+                    fontSize = daySize,
+                    fontWeight = FontWeight.Light,
+                    maxLines = 1
+                )
+            }
+            if (event != null) {
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(event.title, color = onColor, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = if (size == TileSize.WIDE) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    if (!short) {
+                        Text(event.whenLabel, color = onColor.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -285,7 +300,7 @@ private fun MusicFace(now: NowPlaying, size: TileSize, onColor: Color) {
     if (art != null) {
         when (size) {
             TileSize.SMALL -> Box(Modifier.fillMaxSize()) {
-                Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AlbumCover(art, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     TransportButton(
                         icon = if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -297,7 +312,7 @@ private fun MusicFace(now: NowPlaying, size: TileSize, onColor: Color) {
                 }
             }
             TileSize.MEDIUM -> Box(Modifier.fillMaxSize()) {
-                Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AlbumCover(art, Modifier.fillMaxSize())
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -316,12 +331,7 @@ private fun MusicFace(now: NowPlaying, size: TileSize, onColor: Color) {
                 }
             }
             TileSize.WIDE -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    art,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxHeight().weight(1.35f)
-                )
+                AlbumCover(art, Modifier.albumSlot())
                 Column(
                     modifier = Modifier.weight(1f).padding(start = 14.dp, end = 6.dp),
                     verticalArrangement = Arrangement.Center
@@ -342,12 +352,7 @@ private fun MusicFace(now: NowPlaying, size: TileSize, onColor: Color) {
                 }
             }
             TileSize.STRIP -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    art,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)
-                )
+                AlbumCover(art, Modifier.albumSlot())
                 Text(
                     now.title,
                     color = onColor,
@@ -393,6 +398,22 @@ private fun MusicFace(now: NowPlaying, size: TileSize, onColor: Color) {
         }
     }
 }
+
+/** Whole cover, with its left edge on the tile’s left edge. */
+@Composable
+private fun AlbumCover(art: ImageBitmap, modifier: Modifier) {
+    Image(
+        bitmap = art,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.CenterStart,
+        modifier = modifier
+    )
+}
+
+/** Square slot the height of the tile, starting at the tile’s left edge. */
+private fun Modifier.albumSlot(): Modifier =
+    fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)
 
 @Composable
 private fun PlayButton(now: NowPlaying, onArt: Boolean, tint: Color = Color.White) {

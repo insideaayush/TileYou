@@ -9,18 +9,19 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import com.google.android.material.color.utilities.DynamicScheme
-import com.google.android.material.color.utilities.Hct
-import com.google.android.material.color.utilities.MaterialDynamicColors
-import com.google.android.material.color.utilities.SchemeContent
-import com.google.android.material.color.utilities.SchemeExpressive
-import com.google.android.material.color.utilities.SchemeFidelity
-import com.google.android.material.color.utilities.SchemeFruitSalad
-import com.google.android.material.color.utilities.SchemeMonochrome
-import com.google.android.material.color.utilities.SchemeNeutral
-import com.google.android.material.color.utilities.SchemeRainbow
-import com.google.android.material.color.utilities.SchemeTonalSpot
-import com.google.android.material.color.utilities.SchemeVibrant
+import com.tileyou.launcher.monet.dynamiccolor.ColorSpec.SpecVersion
+import com.tileyou.launcher.monet.dynamiccolor.DynamicScheme
+import com.tileyou.launcher.monet.dynamiccolor.DynamicScheme.Platform
+import com.tileyou.launcher.monet.hct.Hct
+import com.tileyou.launcher.monet.scheme.SchemeContent
+import com.tileyou.launcher.monet.scheme.SchemeExpressive
+import com.tileyou.launcher.monet.scheme.SchemeFidelity
+import com.tileyou.launcher.monet.scheme.SchemeFruitSalad
+import com.tileyou.launcher.monet.scheme.SchemeMonochrome
+import com.tileyou.launcher.monet.scheme.SchemeNeutral
+import com.tileyou.launcher.monet.scheme.SchemeRainbow
+import com.tileyou.launcher.monet.scheme.SchemeTonalSpot
+import com.tileyou.launcher.monet.scheme.SchemeVibrant
 
 /**
  * Monet styles Android uses for wallpaper-based Material You color.
@@ -39,33 +40,49 @@ enum class TileTheme(val label: String) {
     MONOCHROME("mono")
 }
 
-fun tileColorScheme(context: Context, theme: TileTheme, dark: Boolean): ColorScheme {
-    if (theme == TileTheme.SYSTEM || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+fun tileColorScheme(
+    context: Context,
+    theme: TileTheme,
+    dark: Boolean,
+    seedOverride: Int? = null
+): ColorScheme {
+    if (seedOverride == null && (theme == TileTheme.SYSTEM || Build.VERSION.SDK_INT < Build.VERSION_CODES.S)) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
             seedColorScheme(Seed.SAGE, dark)
         }
     }
-    val seed = wallpaperSeed(context) ?: return if (dark) {
+    val seed = seedOverride ?: wallpaperSeed(context) ?: return if (dark) {
         dynamicDarkColorScheme(context)
     } else {
         dynamicLightColorScheme(context)
     }
-    val hct = Hct.fromInt(seed)
-    val scheme: DynamicScheme = when (theme) {
-        TileTheme.SYSTEM,
-        TileTheme.TONAL_SPOT -> SchemeTonalSpot(hct, dark, 0.0)
-        TileTheme.VIBRANT -> SchemeVibrant(hct, dark, 0.0)
-        TileTheme.EXPRESSIVE -> SchemeExpressive(hct, dark, 0.0)
-        TileTheme.FIDELITY -> SchemeFidelity(hct, dark, 0.0)
-        TileTheme.CONTENT -> SchemeContent(hct, dark, 0.0)
-        TileTheme.NEUTRAL -> SchemeNeutral(hct, dark, 0.0)
-        TileTheme.RAINBOW -> SchemeRainbow(hct, dark, 0.0)
-        TileTheme.FRUIT_SALAD -> SchemeFruitSalad(hct, dark, 0.0)
-        TileTheme.MONOCHROME -> SchemeMonochrome(hct, dark, 0.0)
+    val scheme = if (seedOverride != null) {
+        monetScheme(TileTheme.TONAL_SPOT, seed, dark)
+    } else {
+        monetScheme(theme, seed, dark)
     }
     return scheme.toCompose()
+}
+
+/** The 2025 spec is what this phone applies. Older styles stay on the 2021 spec. */
+private fun monetScheme(theme: TileTheme, seed: Int, dark: Boolean): DynamicScheme {
+    val hct = Hct.fromInt(seed)
+    val spec = SpecVersion.SPEC_2025
+    val platform = Platform.PHONE
+    return when (theme) {
+        TileTheme.SYSTEM,
+        TileTheme.TONAL_SPOT -> SchemeTonalSpot(hct, dark, 0.0, spec, platform)
+        TileTheme.VIBRANT -> SchemeVibrant(hct, dark, 0.0, spec, platform)
+        TileTheme.EXPRESSIVE -> SchemeExpressive(hct, dark, 0.0, spec, platform)
+        TileTheme.FIDELITY -> SchemeFidelity(hct, dark, 0.0, spec, platform)
+        TileTheme.CONTENT -> SchemeContent(hct, dark, 0.0, spec, platform)
+        TileTheme.NEUTRAL -> SchemeNeutral(hct, dark, 0.0, spec, platform)
+        TileTheme.RAINBOW -> SchemeRainbow(hct, dark, 0.0, spec, platform)
+        TileTheme.FRUIT_SALAD -> SchemeFruitSalad(hct, dark, 0.0, spec, platform)
+        TileTheme.MONOCHROME -> SchemeMonochrome(hct, dark, 0.0, spec, platform)
+    }
 }
 
 private fun wallpaperSeed(context: Context): Int? {
@@ -76,34 +93,32 @@ private fun wallpaperSeed(context: Context): Int? {
 }
 
 private fun DynamicScheme.toCompose(): ColorScheme {
-    val colors = MaterialDynamicColors()
-    fun tone(color: com.google.android.material.color.utilities.DynamicColor): Color =
-        Color(color.getArgb(this@toCompose))
+    fun argb(value: Int) = Color(value)
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = tone(colors.primary()),
-        onPrimary = tone(colors.onPrimary()),
-        primaryContainer = tone(colors.primaryContainer()),
-        onPrimaryContainer = tone(colors.onPrimaryContainer()),
-        secondary = tone(colors.secondary()),
-        onSecondary = tone(colors.onSecondary()),
-        secondaryContainer = tone(colors.secondaryContainer()),
-        onSecondaryContainer = tone(colors.onSecondaryContainer()),
-        tertiary = tone(colors.tertiary()),
-        onTertiary = tone(colors.onTertiary()),
-        tertiaryContainer = tone(colors.tertiaryContainer()),
-        onTertiaryContainer = tone(colors.onTertiaryContainer()),
-        background = tone(colors.background()),
-        onBackground = tone(colors.onBackground()),
-        surface = tone(colors.surface()),
-        onSurface = tone(colors.onSurface()),
-        surfaceVariant = tone(colors.surfaceVariant()),
-        onSurfaceVariant = tone(colors.onSurfaceVariant()),
-        outline = tone(colors.outline()),
-        surfaceContainerLowest = tone(colors.surfaceContainerLowest()),
-        surfaceContainerLow = tone(colors.surfaceContainerLow()),
-        surfaceContainer = tone(colors.surfaceContainer()),
-        surfaceContainerHigh = tone(colors.surfaceContainerHigh()),
-        surfaceContainerHighest = tone(colors.surfaceContainerHighest())
+        primary = argb(primary),
+        onPrimary = argb(onPrimary),
+        primaryContainer = argb(primaryContainer),
+        onPrimaryContainer = argb(onPrimaryContainer),
+        secondary = argb(secondary),
+        onSecondary = argb(onSecondary),
+        secondaryContainer = argb(secondaryContainer),
+        onSecondaryContainer = argb(onSecondaryContainer),
+        tertiary = argb(tertiary),
+        onTertiary = argb(onTertiary),
+        tertiaryContainer = argb(tertiaryContainer),
+        onTertiaryContainer = argb(onTertiaryContainer),
+        background = argb(background),
+        onBackground = argb(onBackground),
+        surface = argb(surface),
+        onSurface = argb(onSurface),
+        surfaceVariant = argb(surfaceVariant),
+        onSurfaceVariant = argb(onSurfaceVariant),
+        outline = argb(outline),
+        surfaceContainerLowest = argb(surfaceContainerLowest),
+        surfaceContainerLow = argb(surfaceContainerLow),
+        surfaceContainer = argb(surfaceContainer),
+        surfaceContainerHigh = argb(surfaceContainerHigh),
+        surfaceContainerHighest = argb(surfaceContainerHighest)
     )
 }

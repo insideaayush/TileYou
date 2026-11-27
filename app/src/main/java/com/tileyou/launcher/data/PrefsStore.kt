@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.tileyou.launcher.model.DefaultMidColumns
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.ui.theme.BackgroundKind
 import com.tileyou.launcher.ui.theme.BackgroundStyle
@@ -44,10 +45,12 @@ class PrefsStore(private val context: Context) {
     private val frostTintKey = booleanPreferencesKey("tile_frost_tint")
     private val customTileKey = stringPreferencesKey("custom_tile_colors")
     private val seededKey = booleanPreferencesKey("seeded")
+    private val introKey = booleanPreferencesKey("intro_walkthrough")
     private val themeKey = stringPreferencesKey("tile_theme")
     private val iconScaleKey = stringPreferencesKey("icon_scale")
     private val iconScaleFactorKey = floatPreferencesKey("icon_scale_factor")
     private val iconScaleVersionKey = intPreferencesKey("icon_scale_version")
+    private val homeColumnsKey = intPreferencesKey("home_columns")
 
     val shape: Flow<TileShape> = context.prefsDataStore.data.map { p ->
         runCatching { TileShape.valueOf(p[shapeKey] ?: "ROUND") }.getOrDefault(TileShape.ROUND)
@@ -84,7 +87,11 @@ class PrefsStore(private val context: Context) {
     }
 
     val tileFill: Flow<TileFill> = context.prefsDataStore.data.map { p ->
-        if (p[tileFillKey] == "CUSTOM") TileFill.CUSTOM else TileFill.THEME
+        when (p[tileFillKey]) {
+            TileFill.CUSTOM.name -> TileFill.CUSTOM
+            TileFill.SINGLE.name -> TileFill.SINGLE
+            else -> TileFill.THEME
+        }
     }
 
     val tileFrosted: Flow<Boolean> = context.prefsDataStore.data.map { p ->
@@ -101,6 +108,8 @@ class PrefsStore(private val context: Context) {
 
     val seeded: Flow<Boolean> = context.prefsDataStore.data.map { p -> p[seededKey] ?: false }
 
+    val introDone: Flow<Boolean> = context.prefsDataStore.data.map { p -> p[introKey] ?: false }
+
     val theme: Flow<TileTheme> = context.prefsDataStore.data.map { p ->
         runCatching { TileTheme.valueOf(p[themeKey] ?: "SYSTEM") }.getOrDefault(TileTheme.SYSTEM)
     }
@@ -113,6 +122,10 @@ class PrefsStore(private val context: Context) {
             legacyIconScale(p[iconScaleKey])
         }
         factor.coerceIn(IconScaleMin, IconScaleMax)
+    }
+
+    val homeColumns: Flow<Int> = context.prefsDataStore.data.map { p ->
+        (p[homeColumnsKey] ?: DefaultMidColumns).coerceIn(2, 4)
     }
 
     suspend fun setShape(shape: TileShape) {
@@ -190,6 +203,10 @@ class PrefsStore(private val context: Context) {
         }
     }
 
+    suspend fun setHomeColumns(count: Int) {
+        context.prefsDataStore.edit { it[homeColumnsKey] = count.coerceIn(2, 4) }
+    }
+
     /** Map the old named steps onto the slider. The old large step becomes the default. */
     suspend fun migrateIconScale() {
         context.prefsDataStore.edit { prefs ->
@@ -214,6 +231,10 @@ class PrefsStore(private val context: Context) {
     private fun legacyIconScale(name: String?): Float = when (name) {
         "MEDIUM" -> 1.32f
         else -> IconScaleDefault
+    }
+
+    suspend fun setIntroDone(done: Boolean = true) {
+        context.prefsDataStore.edit { it[introKey] = done }
     }
 
     suspend fun setSeeded() {

@@ -11,3 +11,4 @@ First release of the TileYou home screen.
 - All-apps search, a letter index, and pin or unpin.
 - Per-feature access switches for calls, messages, calendar, photos, and notifications.
 - Sage TileYou icon, including a monochrome layer for themed icons.
+- A first-run welcome that walks through live tiles, permissions, resizing, and settings, then stays out of the way.

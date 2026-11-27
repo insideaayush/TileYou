@@ -2,6 +2,7 @@ package com.tileyou.launcher.ui.drawer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,9 +33,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tileyou.launcher.R
 import com.tileyou.launcher.data.AppInfo
+import com.tileyou.launcher.data.AppShortcut
 import com.tileyou.launcher.model.roleForOrder
+import com.tileyou.launcher.model.tileId
 import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -78,10 +84,15 @@ import com.tileyou.launcher.ui.theme.tileColors
 fun AppDrawer(
     apps: List<AppInfo>,
     pinnedPackages: Set<String>,
+    pinnedActionIds: Set<String>,
+    shortcuts: Map<String, List<AppShortcut>>,
     focusSearch: Boolean,
     onLaunch: (AppInfo) -> Unit,
     onPin: (AppInfo) -> Unit,
     onUnpin: (String) -> Unit,
+    onPinShortcut: (AppShortcut) -> Unit,
+    onUnpinShortcut: (AppShortcut) -> Unit,
+    onLaunchShortcut: (AppShortcut) -> Unit,
     onAppInfo: (String) -> Unit,
     onUninstall: (String) -> Unit,
     onBack: () -> Unit,
@@ -218,9 +229,14 @@ fun AppDrawer(
                     AppRow(
                         app = app,
                         isPinned = app.packageName in pinnedPackages,
+                        actions = shortcuts[app.packageName].orEmpty().take(4),
+                        pinnedActionIds = pinnedActionIds,
                         onLaunch = { onLaunch(app) },
                         onPin = { onPin(app) },
                         onUnpin = { onUnpin(app.packageName) },
+                        onPinShortcut = onPinShortcut,
+                        onUnpinShortcut = onUnpinShortcut,
+                        onLaunchShortcut = onLaunchShortcut,
                         onAppInfo = { onAppInfo(app.packageName) },
                         onUninstall = { onUninstall(app.packageName) },
                         labelColor = ink,
@@ -395,9 +411,14 @@ private fun CategoryPicker(
 private fun AppRow(
     app: AppInfo,
     isPinned: Boolean,
+    actions: List<AppShortcut>,
+    pinnedActionIds: Set<String>,
     onLaunch: () -> Unit,
     onPin: () -> Unit,
     onUnpin: () -> Unit,
+    onPinShortcut: (AppShortcut) -> Unit,
+    onUnpinShortcut: (AppShortcut) -> Unit,
+    onLaunchShortcut: (AppShortcut) -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     labelColor: Color,
@@ -408,6 +429,7 @@ private fun AppRow(
     val paint = LocalTilePaint.current
     val (iconBg, iconColor) = tileColors(scheme, roleForOrder(app.packageName.hashCode()), paint)
     val chip = RoundedCornerShape(16.dp)
+    val menuWidth = 300.dp
 
     Row(
         modifier = Modifier
@@ -436,19 +458,91 @@ private fun AppRow(
             modifier = Modifier.weight(1f)
         )
 
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.width(menuWidth)
+        ) {
+            Spacer(Modifier.width(menuWidth).height(0.dp))
             DropdownMenuItem(
                 text = { Text(if (isPinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) },
-                onClick = { menuOpen = false; if (isPinned) onUnpin() else onPin() }
+                leadingIcon = { HomeActionIcon(onHome = isPinned) },
+                onClick = { menuOpen = false; if (isPinned) onUnpin() else onPin() },
+                modifier = Modifier.heightIn(min = 56.dp)
             )
+            if (actions.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.actions),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp)
+                )
+                actions.forEach { action ->
+                    val pinned = tileId(app.packageName, action.id) in pinnedActionIds
+                    Row(
+                        modifier = Modifier.width(menuWidth).heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .clickable {
+                                    menuOpen = false
+                                    onLaunchShortcut(action)
+                                }
+                                .padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val icon = action.icon
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = action.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 12.dp, end = 8.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (pinned) onUnpinShortcut(action) else onPinShortcut(action)
+                            }
+                        ) {
+                            HomeActionIcon(
+                                onHome = pinned,
+                                description = stringResource(if (pinned) R.string.unpin else R.string.pin)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.app_info)) },
-                onClick = { menuOpen = false; onAppInfo() }
+                onClick = { menuOpen = false; onAppInfo() },
+                modifier = Modifier.heightIn(min = 56.dp)
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.uninstall)) },
-                onClick = { menuOpen = false; onUninstall() }
+                onClick = { menuOpen = false; onUninstall() },
+                modifier = Modifier.heightIn(min = 56.dp)
             )
         }
     }
+}
+
+@Composable
+private fun HomeActionIcon(onHome: Boolean, description: String? = null) {
+    Icon(
+        imageVector = if (onHome) Icons.Outlined.RemoveCircleOutline else Icons.AutoMirrored.Outlined.AddToHomeScreen,
+        contentDescription = description
+    )
 }

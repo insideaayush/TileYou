@@ -95,6 +95,7 @@ fun PersonalizeSheet(
     onUseLatestPhoto: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onManageNotifications: () -> Unit,
+    onReplayTutorial: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -224,6 +225,21 @@ fun PersonalizeSheet(
                         )
                     }
                 }
+                AccessDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(onClick = onReplayTutorial)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.show_tutorial),
+                        fontSize = 16.sp,
+                        color = scheme.onSurface
+                    )
+                }
             }
             AboutFooter()
         }
@@ -243,6 +259,7 @@ fun LookPanel(
     frostTint: Boolean,
     customTileColors: List<Color>,
     iconScale: Float,
+    homeColumns: Int,
     onShape: (TileShape) -> Unit,
     onDarkMode: (DarkMode) -> Unit,
     onLiveTiles: (Boolean) -> Unit,
@@ -253,8 +270,10 @@ fun LookPanel(
     onFrostTint: (Boolean) -> Unit,
     onBeginCustom: (List<Color>) -> Unit,
     onCustomTileColor: (Int, Color) -> Unit,
+    onSingleColor: (Color) -> Unit,
     onTheme: (TileTheme) -> Unit,
     onIconScale: (Float) -> Unit,
+    onHomeColumns: (Int) -> Unit,
     onChangeWallpaper: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -348,6 +367,7 @@ fun LookPanel(
                 frostTint = frostTint,
                 customTileColors = customTileColors,
                 iconScale = iconScale,
+                homeColumns = homeColumns,
                 onShape = onShape,
                 onDarkMode = onDarkMode,
                 onLiveTiles = onLiveTiles,
@@ -358,8 +378,10 @@ fun LookPanel(
                 onFrostTint = onFrostTint,
                 onBeginCustom = onBeginCustom,
                 onCustomTileColor = onCustomTileColor,
+                onSingleColor = onSingleColor,
                 onTheme = onTheme,
                 onIconScale = onIconScale,
+                onHomeColumns = onHomeColumns,
                 onChangeWallpaper = onChangeWallpaper
             )
         }
@@ -378,6 +400,7 @@ private fun LookControls(
     frostTint: Boolean,
     customTileColors: List<Color>,
     iconScale: Float,
+    homeColumns: Int,
     onShape: (TileShape) -> Unit,
     onDarkMode: (DarkMode) -> Unit,
     onLiveTiles: (Boolean) -> Unit,
@@ -388,8 +411,10 @@ private fun LookControls(
     onFrostTint: (Boolean) -> Unit,
     onBeginCustom: (List<Color>) -> Unit,
     onCustomTileColor: (Int, Color) -> Unit,
+    onSingleColor: (Color) -> Unit,
     onTheme: (TileTheme) -> Unit,
     onIconScale: (Float) -> Unit,
+    onHomeColumns: (Int) -> Unit,
     onChangeWallpaper: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -434,6 +459,26 @@ private fun LookControls(
                                 )
                             )
                         }
+                    )
+                    val one = if (tileFill == TileFill.SINGLE) {
+                        customTileColors.firstOrNull() ?: tileColorScheme(context, theme, dark).primaryContainer
+                    } else {
+                        tileColorScheme(context, theme, dark).primaryContainer
+                    }
+                    ThemeSwatch(
+                        colors = List(4) { one },
+                        label = stringResource(R.string.tile_single),
+                        selected = tileFill == TileFill.SINGLE,
+                        onClick = { onSingleColor(one) }
+                    )
+                }
+            }
+            if (tileFill == TileFill.SINGLE) {
+                Spacer(Modifier.height(12.dp))
+                Group {
+                    SingleColorEditor(
+                        color = customTileColors.firstOrNull() ?: oneColor(context, theme, dark),
+                        onChange = onSingleColor
                     )
                 }
             }
@@ -484,6 +529,15 @@ private fun LookControls(
                 options = TileShape.entries.map { it.name.lowercase() to it },
                 selected = shape,
                 onSelect = onShape
+            )
+
+            Spacer(Modifier.height(20.dp))
+            SectionLabel(stringResource(R.string.columns))
+            Spacer(Modifier.height(8.dp))
+            Segmented(
+                options = listOf(2, 3, 4).map { it.toString() to it },
+                selected = homeColumns.coerceIn(2, 4),
+                onSelect = onHomeColumns
             )
 
             Spacer(Modifier.height(20.dp))
@@ -595,12 +649,19 @@ private fun LookControls(
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.change_wallpaper),
-                            fontSize = 16.sp,
-                            color = scheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.change_wallpaper),
+                                fontSize = 16.sp,
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.wallpaper_both),
+                                fontSize = 13.sp,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -960,6 +1021,24 @@ private fun ColorGrid(colors: List<Color>) {
                 }
             }
         }
+    }
+}
+
+private fun oneColor(context: android.content.Context, theme: TileTheme, dark: Boolean): Color =
+    tileColorScheme(context, theme, dark).primaryContainer
+
+@Composable
+private fun SingleColorEditor(color: Color, onChange: (Color) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(color)
+                .border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                .align(Alignment.CenterHorizontally)
+        )
+        ColorWheel(color = color, onChange = onChange)
     }
 }
 
