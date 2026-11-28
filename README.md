@@ -6,7 +6,7 @@ It runs on Android 12 and newer. There is no account and no TileYou server. Opti
 
 ## Install
 
-The signed build for this version is `release/TileYou-0.1.0.apk`, with an App Bundle beside it for Play. Checksums are in `release/TileYou-0.1.0.sha256`. Those binaries are produced locally and are not stored in git. See [RELEASING.md](RELEASING.md) before you attach them to a release.
+Download [TileYou 0.1.0](https://github.com/insideaayush/TileYou/releases/tag/v0.1.0). The apk is the sideload build. The aab is the App Bundle for Play. `release/TileYou-0.1.0.sha256` is the checksum for those files. The binaries themselves are not stored in git. See [RELEASING.md](RELEASING.md) to build them again.
 
 Installing the release build over a debug install requires uninstalling the debug app first, because the two are signed with different keys. Uninstalling removes the home layout stored in the app.
 
@@ -30,8 +30,10 @@ A release build is signed when `keystore.properties` is present. Copy `keystore.
 
 ## What it does
 
-- Home tiles in four sizes, with drag to rearrange and tap or drag to resize.
+- Several home screens. Swipe between them, with All apps as the last stop. Hold the page dots to add, hide, delete, or reorder screens, and drag a tile from one screen to another.
+- Home tiles in four sizes, with drag to rearrange and tap or drag to resize. The grid can be 2, 3, or 4 columns.
 - Live tiles for the phone, messages, calendar, photos, and the current music session. Neighbors flip at different times.
+- Long-press an app in All apps to pin one of its actions as its own tile.
 - Tile color from the system Monet styles, plus frost, tint, shape, and icon size.
 - A solid color or the wallpaper behind the tiles. Wallpaper blur can be previewed by holding **preview** in the appearance panel.
 - An all-apps list with search, a letter index, and pin or unpin.

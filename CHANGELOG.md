@@ -4,7 +4,10 @@
 
 First release of the TileYou home screen.
 
-- Resizable tiles, with drag to rearrange and tap or drag to change size.
+- Several home screens. Swipe between them, with All apps as the last stop. Hold the page dots to add, hide, delete, or reorder screens.
+- Drag a tile onto another screen. Holding it past the last screen opens a new one, which is kept only if you drop a tile there.
+- Resizable tiles, with drag to rearrange and tap or drag to change size. Choose 2, 3, or 4 columns.
+- Long-press an app in All apps to pin one of its own actions as a separate tile.
 - Live tiles for missed calls, messages, calendar, photos, and music, flipping on a shared clock so neighbors do not flip together.
 - Monet tile colors, frost, tint, shape, and icon size.
 - Solid backgrounds and wallpaper, including blur and a hold-to-preview control on the appearance panel.

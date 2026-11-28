@@ -36,7 +36,7 @@ Describe the job the home screen should do, not only the control you have in min
 
 ## Sending a pull request
 
-1. Fork the repository and create a branch from `master`.
+1. Fork the repository and create a branch from `main`.
 2. Keep the change focused. A bug fix and a redesign belong in separate requests.
 3. Build with JDK 17:
 

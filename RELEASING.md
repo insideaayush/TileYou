@@ -46,15 +46,18 @@ shasum -a 256 release/TileYou-0.1.0.apk release/TileYou-0.1.0.aab > release/Tile
 
 The Play listing icon is `branding/playstore/tileyou-playstore-512.png`.
 
-## Publish the source
+## Publish
 
-This repository is local until you push it. A public GitHub repository is the open-source host. Cursor-hosted repositories are not public, so they are the wrong place for this project.
+The public repository is [insideaayush/TileYou](https://github.com/insideaayush/TileYou). The default branch is `main`.
+
+Tag the commit you are shipping, push the tag, and publish the release with the notes from `CHANGELOG.md`:
 
 ```bash
-gh repo create tileyou --public --source=. --remote=origin --push
+git tag v0.1.0
+git push origin v0.1.0
+gh release create v0.1.0 --title "TileYou 0.1.0" --notes-file CHANGELOG.md \
+  release/TileYou-0.1.0.apk release/TileYou-0.1.0.aab release/TileYou-0.1.0.sha256
 ```
-
-Then open a GitHub Release named `v0.1.0`, paste the notes from `CHANGELOG.md`, and attach the apk, the aab, and the checksum file.
 
 Do not attach `keystore.properties` or the `.jks` file.
 
