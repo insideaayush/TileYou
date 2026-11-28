@@ -1,6 +1,7 @@
 package com.tileyou.launcher.ui
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
@@ -8,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.core.app.ActivityCompat
@@ -23,11 +25,17 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -43,13 +51,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -58,10 +71,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tileyou.launcher.live.LiveCenter
 import com.tileyou.launcher.live.TileListenerService
+import com.tileyou.launcher.model.DefaultPageId
+import com.tileyou.launcher.model.HomePage
+import com.tileyou.launcher.model.MaxHomePages
 import com.tileyou.launcher.ui.drawer.AppDrawer
 import com.tileyou.launcher.ui.edit.LookPanel
 import com.tileyou.launcher.ui.edit.PersonalizeSheet
+import com.tileyou.launcher.ui.home.Dock
+import com.tileyou.launcher.ui.home.DragDrop
+import com.tileyou.launcher.ui.home.DraggedTileOverlay
+import com.tileyou.launcher.ui.home.HomeDragBridge
 import com.tileyou.launcher.ui.home.HomeScreen
+import com.tileyou.launcher.ui.home.LocalHomeDrag
+import com.tileyou.launcher.ui.home.NewPageEdge
+import com.tileyou.launcher.ui.home.PageDots
+import com.tileyou.launcher.ui.home.PageOverview
+import com.tileyou.launcher.ui.home.driveHomeDrag
+import com.tileyou.launcher.ui.home.followHomeDrag
 import com.tileyou.launcher.ui.intro.GuideAnchors
 import com.tileyou.launcher.ui.intro.WelcomeGuide
 import com.tileyou.launcher.ui.theme.BackgroundKind
@@ -77,12 +103,15 @@ import com.tileyou.launcher.ui.theme.TileYouTheme
 import com.tileyou.launcher.ui.theme.isDark
 import com.tileyou.launcher.ui.theme.prefersDarkContent
 import com.tileyou.launcher.ui.theme.rememberWallpaperDarkText
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
 fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     val homeTiles by viewModel.homeTiles.collectAsStateWithLifecycle()
+    val homePages by viewModel.homePages.collectAsStateWithLifecycle()
+    val currentPageId by viewModel.currentPageId.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val shape by viewModel.shape.collectAsStateWithLifecycle()
     val darkMode by viewModel.darkMode.collectAsStateWithLifecycle()
@@ -112,9 +141,17 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     var introAccessDone by remember { mutableStateOf(false) }
     var introEpoch by remember { mutableIntStateOf(0) }
     var guideAnchors by remember { mutableStateOf(GuideAnchors()) }
+    var showPages by remember { mutableStateOf(false) }
+    var pagesVisible by remember { mutableStateOf(false) }
+    var returnHomeIndex by remember { mutableIntStateOf(0) }
+    val pageJump = remember { booleanArrayOf(false) }
     val progress = remember { Animatable(0f) }
+    val visiblePages = homePages.filter { !it.hidden }.ifEmpty { listOf(HomePage(DefaultPageId)) }
+    val composedPageIds = remember { mutableStateOf(visiblePages.map { it.id }) }
+    SideEffect { composedPageIds.value = visiblePages.map { it.id } }
     val settingsProgress = remember { Animatable(0f) }
     val lookProgress = remember { Animatable(0f) }
+    val pagesProgress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -243,9 +280,62 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             }
         }
         val tileGestureGate = remember { TileGestureGate() }
+        val dragBridge = remember { HomeDragBridge() }
+        var dragSettling by remember { mutableStateOf(false) }
+        val homeLimit = (visiblePages.size - 1).coerceAtLeast(0).toFloat()
+        // Adding or removing a screen moves All Apps into the slot the drag was
+        // aimed at. Keep the pager on a home screen until the drop has snapped.
+        SideEffect {
+            progress.updateBounds(
+                0f,
+                if (dragBridge.active || dragSettling) homeLimit else visiblePages.size.toFloat()
+            )
+            if (!dragBridge.active && !dragSettling) tileGestureGate.pagingBlocked = false
+        }
         val pagingEnabled = rememberUpdatedState(
-            introDone == true && !isEditMode && !showPersonalize && !showLook
+            introDone == true && !isEditMode && !showPersonalize && !showLook && !showPages && !pagesVisible
         )
+        val pageCount = rememberUpdatedState(visiblePages.size + 1)
+        var arrangedPageIds by remember { mutableStateOf(visiblePages.map { it.id }) }
+        LaunchedEffect(visiblePages.map { it.id }) {
+            if (dragBridge.active || dragSettling) return@LaunchedEffect
+            val pagesNow = visiblePages
+            if (pagesNow.isEmpty()) return@LaunchedEffect
+            val idsNow = pagesNow.map { it.id }
+            val previous = arrangedPageIds
+            arrangedPageIds = idsNow
+            val onAllApps = progress.value > pagesNow.lastIndex + 0.5f
+            // Reordering keeps the slot you were on. Following the moved screen
+            // would open it in its new place when you go back.
+            val reordered = previous.size == idsNow.size &&
+                previous.toSet() == idsNow.toSet() &&
+                previous != idsNow
+            if (!onAllApps && reordered) {
+                val stay = progress.value.roundToInt().coerceIn(pagesNow.indices)
+                returnHomeIndex = stay
+                viewModel.setCurrentPage(pagesNow[stay].id)
+                return@LaunchedEffect
+            }
+            val index = pagesNow.indexOfFirst { it.id == viewModel.currentPageId.value }
+            if (!onAllApps) {
+                val target = if (index >= 0) index else 0
+                if (index < 0) viewModel.setCurrentPage(pagesNow.first().id)
+                returnHomeIndex = target
+                if (abs(progress.value - target) > 0.01f) progress.snapTo(target.toFloat())
+            } else if (progress.value > pagesNow.size) {
+                progress.snapTo(pagesNow.size.toFloat())
+            }
+        }
+        LaunchedEffect(progress.value) {
+            if (pageJump[0] || dragBridge.active || dragSettling) return@LaunchedEffect
+            val pagesNow = visiblePages
+            if (pagesNow.isEmpty()) return@LaunchedEffect
+            val index = progress.value.roundToInt()
+            if (abs(progress.value - index) < 0.02f && index in pagesNow.indices) {
+                returnHomeIndex = index
+                viewModel.setCurrentPage(pagesNow[index].id)
+            }
+        }
         LaunchedEffect(showPersonalize, showLook) {
             if (showPersonalize) {
                 settingsVisible = true
@@ -263,6 +353,15 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             lookProgress.animateTo(if (showLook) 1f else 0f, settle)
             if (!showLook) lookVisible = false
         }
+        LaunchedEffect(showPages) {
+            if (showPages) {
+                pagesVisible = true
+                pagesProgress.animateTo(1f, settle)
+            } else if (pagesVisible) {
+                pagesProgress.animateTo(0f, settle)
+                pagesVisible = false
+            }
+        }
         CompositionLocalProvider(
             LocalTileShape provides shape,
             LocalLiveTiles provides liveTiles,
@@ -275,21 +374,202 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                 tint = frostTint,
                 darkContent = tileDarkContent
             ),
-            LocalTileGestureGate provides tileGestureGate
+            LocalTileGestureGate provides tileGestureGate,
+            LocalHomeDrag provides dragBridge
         ) {
-            Box(Modifier.fillMaxSize()) {
+            var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+            val dragDrop = remember { DragDrop() }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { rootOrigin = it.positionInWindow() }
+                    .followHomeDrag(dragBridge, { rootOrigin }, dragDrop)
+            ) {
+            suspend fun glideTo(target: Float) {
+                pageJump[0] = true
+                try {
+                    progress.animateTo(target, settle)
+                } finally {
+                    pageJump[0] = false
+                }
+                val pagesNow = visiblePages
+                val index = target.roundToInt()
+                if (index in pagesNow.indices) {
+                    returnHomeIndex = index
+                    viewModel.setCurrentPage(pagesNow[index].id)
+                }
+            }
+            // The system back gesture would otherwise restart the launcher on the
+            // original screen. On a home screen it stays put. All apps returns to
+            // the screen you left.
+            BackHandler(
+                enabled = introDone == true && !showPersonalize && !showLook && !showPages && !pagesVisible
+            ) {
+                val pagesNow = visiblePages
+                if (pagesNow.isEmpty()) return@BackHandler
+                if (progress.value <= pagesNow.lastIndex + 0.5f) return@BackHandler
+                val target = returnHomeIndex.coerceIn(0, pagesNow.lastIndex.coerceAtLeast(0)).toFloat()
+                scope.launch { glideTo(target) }
+            }
             LauncherBackdrop(
                 style = background,
                 solid = solidArgb?.let(::Color) ?: MaterialTheme.colorScheme.background,
                 image = wallpaperImage,
                 blurred = wallpaperBlurred
             )
+            val pagesOpened = pagesProgress.value
+            val pagerOrigin = remember { mutableStateOf(Offset.Zero) }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .fingerPageSwipe(progress, tileGestureGate, pagingEnabled)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInWindow()
+                        if (pagerOrigin.value != pos) pagerOrigin.value = pos
+                    }
+                    .graphicsLayer {
+                        val scale = 1f - 0.07f * pagesOpened
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .then(if (dragBridge.active) Modifier else Modifier.clipToBounds())
+                    .fingerPageSwipe(progress, pageCount, tileGestureGate, pagingEnabled)
             ) {
                 val width = constraints.maxWidth.toFloat()
+                val height = constraints.maxHeight.toFloat()
+                val densityPx = LocalDensity.current.density
+                val dragMetrics = remember { floatArrayOf(0f, 0f, 1f) }
+                dragMetrics[0] = width
+                dragMetrics[1] = height
+                dragMetrics[2] = densityPx
+                SideEffect {
+                    if (dragBridge.active) {
+                        if (!dragBridge.anchorReady) {
+                            dragBridge.anchorProgress = progress.value
+                            dragBridge.anchorStretch = dragBridge.stretchPx
+                            dragBridge.anchorReady = true
+                        }
+                        dragBridge.compensationX =
+                            (progress.value - dragBridge.anchorProgress) * width +
+                            (dragBridge.stretchPx - dragBridge.anchorStretch)
+                    }
+                }
+                val placeDraggedTile = { tileId: String, pageId: String, index: Int ->
+                    if (dragBridge.tileId != null) {
+                    dragBridge.closing = true
+                    dragSettling = true
+                    tileGestureGate.pagingBlocked = true
+                    tileGestureGate.dragClaimed = true
+                    tileGestureGate.fling?.cancel()
+                    val animation = dragBridge.pageJob
+                    dragBridge.pageJob = null
+                    animation?.cancel()
+                    val pages = viewModel.homePages.value
+                    val opening = dragBridge.openingPageId
+                    val sourcePageId = dragBridge.sourcePageId
+                    val fingerLocal = if (dragBridge.fingerX.isNaN()) {
+                        width
+                    } else {
+                        dragBridge.fingerX - pagerOrigin.value.x
+                    }
+                    val fingerKept = fingerLocal >= width * 0.4f
+                    val requested = if (
+                        opening != null &&
+                        pages.any { it.id == opening && it.provisional } &&
+                        (pageId == opening || fingerKept)
+                    ) {
+                        opening
+                    } else {
+                        pageId
+                    }
+                    val target = if (pages.any { it.id == requested }) {
+                        requested
+                    } else {
+                        sourcePageId ?: pageId
+                    }
+                    if (pages.any { it.id == target }) {
+                        viewModel.placeTile(tileId, target, if (target == pageId) index else 0)
+                    }
+                    viewModel.homePages.value.filter { it.provisional }.map { it.id }.forEach { pid ->
+                        if (pid == target) viewModel.commitDragPage(pid) else viewModel.discardDragPage(pid)
+                    }
+                    viewModel.persistTiles()
+                    val visibleNow = viewModel.homePages.value.filter { !it.hidden }
+                    val capNow = (visibleNow.size - 1).coerceAtLeast(0).toFloat()
+                    progress.updateBounds(0f, capNow)
+                    scope.launch {
+                        try {
+                            animation?.join()
+                            tileGestureGate.fling?.let { fling ->
+                                fling.cancel()
+                                fling.join()
+                            }
+                            progress.stop()
+                            val visible = viewModel.homePages.value.filter { !it.hidden }
+                            val landed = visible.indexOfFirst { it.id == target }
+                            val dest = if (landed >= 0) {
+                                returnHomeIndex = landed
+                                viewModel.setCurrentPage(target)
+                                landed
+                            } else {
+                                visible.indexOfFirst { it.id == sourcePageId }.coerceAtLeast(0)
+                            }
+                            val lastHome = (visible.size - 1).coerceAtLeast(0).toFloat()
+                            progress.updateBounds(0f, lastHome)
+                            progress.snapTo(dest.toFloat().coerceIn(0f, lastHome))
+                        } finally {
+                            dragSettling = false
+                            tileGestureGate.pagingBlocked = false
+                            tileGestureGate.dragClaimed = false
+                        }
+                    }
+                    dragBridge.end()
+                    }
+                }
+                SideEffect { dragDrop.drop = placeDraggedTile }
+                LaunchedEffect(dragBridge.active) {
+                    if (!dragBridge.active) return@LaunchedEffect
+                    driveHomeDrag(
+                        bridge = dragBridge,
+                        pagerOrigin = { pagerOrigin.value },
+                        widthPx = { dragMetrics[0] },
+                        heightPx = { dragMetrics[1] },
+                        density = dragMetrics[2],
+                        pageIds = { composedPageIds.value },
+                        progress = progress,
+                        settle = settle,
+                        pageCount = { viewModel.homePages.value.size },
+                        maxPages = MaxHomePages,
+                        tilesOn = { id ->
+                            viewModel.homeTiles.value
+                                .filter { it.tile.pageId == id }
+                                .sortedBy { it.tile.order }
+                                .map { it.tile }
+                        },
+                        isProvisional = { id ->
+                            viewModel.homePages.value.any { it.id == id && it.provisional }
+                        },
+                        createPage = { viewModel.beginDragPage() },
+                        discardPage = { id ->
+                            if (viewModel.homePages.value.none { it.id == id && it.provisional }) return@driveHomeDrag
+                            val ids = viewModel.homePages.value.filter { !it.hidden }.map { it.id }
+                            val idx = ids.indexOf(id)
+                            val showing = progress.value
+                            dragBridge.pageJob?.cancel()
+                            dragBridge.pageJob = null
+                            if (dragBridge.openingPageId == id) dragBridge.openingPageId = null
+                            viewModel.discardDragPage(id)
+                            if (dragBridge.hoverPageId == id) {
+                                val fallback = ids.getOrNull(idx - 1) ?: ids.firstOrNull()
+                                dragBridge.hoverPageId = fallback
+                            }
+                            progress.stop()
+                            if (idx >= 0 && showing > idx - 0.65f) {
+                                progress.snapTo((idx - 1).coerceAtLeast(0).toFloat())
+                            }
+                        },
+                        haptic = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                    )
+                }
                 val openCustomize = {
                     lookFromSettings = false
                     showLook = true
@@ -305,45 +585,87 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                         Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
-                HomeScreen(
-                    homeTiles = homeTiles,
-                    isEditMode = isEditMode,
-                    onTileTap = { homeTile ->
-                        if (isEditMode) viewModel.setEditMode(false)
-                        else homeTile.shortcut?.let(viewModel::launchShortcut)
-                            ?: homeTile.app?.let(viewModel::launch)
-                    },
-                    onTileLongPress = { viewModel.setEditMode(true) },
-                    onRemoveTile = viewModel::unpin,
-                    onResizeTile = viewModel::resize,
-                    onMoveTile = viewModel::moveTile,
-                    onDragFinished = viewModel::persistTiles,
-                    onDoneEditing = { viewModel.setEditMode(false) },
-                    onOpenCustomize = openCustomize,
-                    onOpenTileYouSettings = openTileYouSettings,
-                    onOpenSystemSettings = openSystemSettings,
-                    onOpenSearch = {
-                        focusSearch = false
-                        scope.launch {
-                            progress.animateTo(1f, settle)
-                            focusSearch = true
-                        }
-                    },
-                    onClearWallpaper = onClearWallpaper,
-                    wallpaperDarkText = wallpaperDarkText,
-                    solidDarkText = solidDarkText,
-                    midColumns = homeColumns,
-                    onOpenAllApps = {
-                        focusSearch = false
-                        scope.launch { progress.animateTo(1f, settle) }
-                    },
-                    onTuneBounds = { guideAnchors = guideAnchors.copy(tune = it) },
-                    onSettingsBounds = { guideAnchors = guideAnchors.copy(settings = it) },
-                    onTileBounds = { guideAnchors = guideAnchors.copy(tile = it) },
+                val leaveHome = { search: Boolean ->
+                    focusSearch = false
+                    val pagesNow = visiblePages
+                    val index = progress.value
+                        .roundToInt()
+                        .coerceIn(0, pagesNow.lastIndex.coerceAtLeast(0))
+                    if (pagesNow.isNotEmpty()) {
+                        returnHomeIndex = index
+                        viewModel.setCurrentPage(pagesNow[index].id)
+                    }
+                    scope.launch {
+                        glideTo(pagesNow.size.toFloat())
+                        if (search) focusSearch = true
+                    }
+                }
+                val dragStretch = dragBridge.stretchPx
+                fun shownPage(): Float {
+                    val raw = progress.value
+                    val limit = (visiblePages.size - 1).coerceAtLeast(0).toFloat()
+                    return if (dragBridge.active || dragSettling) raw.coerceIn(0f, limit) else raw
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset { IntOffset(-(progress.value * width).roundToInt(), 0) }
-                )
+                        .offset { IntOffset((-shownPage() * width - dragStretch).roundToInt(), 0) }
+                ) {
+                    visiblePages.forEachIndexed { index, page ->
+                        key(page.id) {
+                            HomeScreen(
+                                pageId = page.id,
+                                homeTiles = homeTiles
+                                    .filter { it.tile.pageId == page.id }
+                                    .sortedBy { it.tile.order },
+                                isEditMode = isEditMode,
+                                onTileTap = { homeTile ->
+                                    if (isEditMode) viewModel.setEditMode(false)
+                                    else homeTile.shortcut?.let(viewModel::launchShortcut)
+                                        ?: homeTile.app?.let(viewModel::launch)
+                                },
+                                onTileLongPress = { viewModel.setEditMode(true) },
+                                onRemoveTile = viewModel::unpin,
+                                onResizeTile = viewModel::resize,
+                                onPlaceTile = placeDraggedTile,
+                                onDoneEditing = { viewModel.setEditMode(false) },
+                                onOpenCustomize = openCustomize,
+                                onOpenTileYouSettings = openTileYouSettings,
+                                onOpenSystemSettings = openSystemSettings,
+                                onClearWallpaper = onClearWallpaper,
+                                wallpaperDarkText = wallpaperDarkText,
+                                solidDarkText = solidDarkText,
+                                midColumns = homeColumns,
+                                onTuneBounds = if (index == 0) {
+                                    { guideAnchors = guideAnchors.copy(tune = it) }
+                                } else {
+                                    {}
+                                },
+                                onSettingsBounds = if (index == 0) {
+                                    { guideAnchors = guideAnchors.copy(settings = it) }
+                                } else {
+                                    {}
+                                },
+                                onTileBounds = if (index == 0) {
+                                    { guideAnchors = guideAnchors.copy(tile = it) }
+                                } else {
+                                    {}
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .offset { IntOffset((index * width).roundToInt(), 0) }
+                            )
+                        }
+                    }
+                }
+                if (dragStretch > 1f) {
+                    NewPageEdge(
+                        widthPx = dragStretch,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(bottom = 148.dp)
+                    )
+                }
 
                 AppDrawer(
                     apps = viewModel.allApps,
@@ -372,14 +694,57 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                     solidDarkText = solidDarkText,
                     onBack = {
                         focusSearch = false
-                        scope.launch { progress.animateTo(0f, settle) }
+                        val pagesNow = visiblePages
+                        val target = returnHomeIndex.coerceIn(0, pagesNow.lastIndex.coerceAtLeast(0)).toFloat()
+                        scope.launch {
+                            glideTo(target)
+                            pagesNow.getOrNull(target.roundToInt())?.let { viewModel.setCurrentPage(it.id) }
+                        }
                     },
                     onOpenTileYouSettings = openTileYouSettings,
                     onOpenSystemSettings = openSystemSettings,
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset { IntOffset(((1f - progress.value) * width).roundToInt(), 0) }
+                        .offset {
+                            IntOffset(
+                                ((visiblePages.size - shownPage()) * width + dragStretch).roundToInt(),
+                                0
+                            )
+                        }
                 )
+
+                val lastHome = (visiblePages.size - 1).coerceAtLeast(0).toFloat()
+                val chromeShift = ((shownPage() - lastHome).coerceAtLeast(0f) * width).roundToInt()
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .offset { IntOffset(-chromeShift, 0) }
+                        .navigationBarsPadding()
+                        .padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PageDots(
+                        count = visiblePages.size,
+                        selected = progress.value
+                            .roundToInt()
+                            .coerceIn(0, (visiblePages.size - 1).coerceAtLeast(0)),
+                        onSelect = { index -> scope.launch { glideTo(index.toFloat()) } },
+                        onHold = {
+                            if (introDone != true) return@PageDots
+                            viewModel.setEditMode(false)
+                            showPages = true
+                        },
+                        onClearWallpaper = onClearWallpaper,
+                        darkText = solidDarkText ?: wallpaperDarkText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Dock(
+                        onOpenSearch = { leaveHome(true) },
+                        onOpenAllApps = { leaveHome(false) }
+                    )
+                }
 
                 if (settingsVisible) {
                     PersonalizeSheet(
@@ -436,6 +801,10 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                             introEpoch++
                             scope.launch { progress.snapTo(0f) }
                             viewModel.replayIntro()
+                        },
+                        onOpenScreens = {
+                            viewModel.setEditMode(false)
+                            showPages = true
                         },
                         onDismiss = { showPersonalize = false },
                         modifier = Modifier
@@ -502,6 +871,62 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                             }
                     )
                 }
+            }
+            val draggedTile = dragBridge.homeTile
+            val dragTop = dragBridge.visualTopLeft
+            if (dragBridge.active && dragBridge.placed && draggedTile != null) {
+                val overlayDensity = LocalDensity.current
+                DraggedTileOverlay(
+                    homeTile = draggedTile,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (dragTop.x - rootOrigin.x).roundToInt(),
+                                (dragTop.y - rootOrigin.y).roundToInt()
+                            )
+                        }
+                        .size(
+                            with(overlayDensity) { dragBridge.tileWidth.toDp() },
+                            with(overlayDensity) { dragBridge.tileHeight.toDp() }
+                        )
+                        .zIndex(8f)
+                )
+            }
+            if (pagesVisible) {
+                PageOverview(
+                    pages = homePages.filter { !it.provisional }.ifEmpty { listOf(HomePage(DefaultPageId)) },
+                    tilesFor = { page ->
+                        homeTiles
+                            .filter { it.tile.pageId == page.id }
+                            .sortedBy { it.tile.order }
+                    },
+                    currentPageId = currentPageId,
+                    midColumns = homeColumns,
+                    onAdd = viewModel::addPage,
+                    onReorder = viewModel::reorderPages,
+                    onDelete = viewModel::deletePage,
+                    onToggleHidden = { id ->
+                        val hidden = homePages.find { it.id == id }?.hidden == true
+                        viewModel.setPageHidden(id, !hidden)
+                    },
+                    onOpen = { id ->
+                        val hidden = homePages.find { it.id == id }?.hidden == true
+                        if (hidden) viewModel.setPageHidden(id, false)
+                        viewModel.setCurrentPage(id)
+                        showPages = false
+                        scope.launch {
+                            val index = viewModel.homePages.value
+                                .filter { !it.hidden }
+                                .indexOfFirst { it.id == id }
+                                .coerceAtLeast(0)
+                            glideTo(index.toFloat())
+                            returnHomeIndex = index
+                        }
+                    },
+                    onDismiss = { showPages = false },
+                    appear = pagesProgress.value,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             if (introDone == false) {
                 val packages = homeTiles.map { it.tile.packageName }

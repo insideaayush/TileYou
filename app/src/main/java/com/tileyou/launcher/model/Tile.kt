@@ -30,6 +30,60 @@ enum class TileSize(val columns: Int, val rows: Int) {
 /** How many mid-size tiles fit on a row. Two matches the original home screen. */
 const val DefaultMidColumns = 2
 
+/** The original home screen. Tiles saved before pages belong here. */
+const val DefaultPageId = "home"
+
+/** Enough dots to stay tappable, and enough screens to be useful. */
+const val MaxHomePages = 8
+
+data class HomePage(
+    val id: String,
+    val hidden: Boolean = false,
+    /** Created by dragging past the last screen. Kept only if a tile is dropped on it. */
+    val provisional: Boolean = false,
+    /**
+     * Added from the screens view. Null until an older saved screen has been settled.
+     * An empty screen is kept only when this is true and the screen is the last one.
+     */
+    val fromPages: Boolean? = false
+)
+
+/**
+ * Removes empty screens that sit ahead of another real screen.
+ * The last real screen may stay empty only when it was added from the screens view.
+ * A drag screen that has not been dropped on yet does not count as a screen after
+ * it, so pulling back off a new screen leaves the previous blank screen in place.
+ * The final remaining screen is kept even when it is empty.
+ */
+fun collapseEmptyPages(pages: List<HomePage>, occupiedIds: Set<String>): List<HomePage> {
+    val base = pages.ifEmpty { listOf(HomePage(DefaultPageId)) }
+    val lastReal = base.indexOfLast { !it.provisional }
+    val settled = base.mapIndexed { index, page ->
+        when {
+            page.provisional || page.fromPages != null -> page
+            index == lastReal && page.id !in occupiedIds -> page.copy(fromPages = true)
+            else -> page.copy(fromPages = false)
+        }
+    }
+    val realCount = settled.count { !it.provisional }
+    val kept = settled.filterIndexed { index, page ->
+        when {
+            page.provisional || page.id in occupiedIds -> true
+            else -> {
+                val followed = settled.drop(index + 1).any { later ->
+                    later.id in occupiedIds || !later.provisional
+                }
+                !followed && (page.fromPages == true || realCount == 1)
+            }
+        }
+    }.ifEmpty { listOf(settled.first()) }
+    return if (kept.any { !it.hidden }) {
+        kept
+    } else {
+        kept.mapIndexed { index, page -> if (index == 0) page.copy(hidden = false) else page }
+    }
+}
+
 fun gridColumnsFor(midColumns: Int): Int = midColumns.coerceIn(2, 4) * 2
 
 /** User-chosen corner treatment (§4). */
@@ -59,7 +113,9 @@ data class Tile(
     val order: Int = 0,
     /** Set when this tile launches one of the app's own actions instead of the app. */
     val shortcutId: String? = null,
-    val shortcutLabel: String? = null
+    val shortcutLabel: String? = null,
+    /** Home screen this tile lives on. */
+    val pageId: String = DefaultPageId
 )
 
 /** Stable id for an app tile, or for one pinned action of that app. */

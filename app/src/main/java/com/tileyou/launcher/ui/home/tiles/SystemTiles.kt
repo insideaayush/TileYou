@@ -77,6 +77,8 @@ fun SystemLiveTile(
     onDragStart: () -> Unit = {},
     onDragDelta: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    onDragLocate: (Offset) -> Unit = {},
+    gestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val music by LiveCenter.music.collectAsStateWithLifecycle()
@@ -114,6 +116,8 @@ fun SystemLiveTile(
         onDragStart = onDragStart,
         onDragDelta = onDragDelta,
         onDragEnd = onDragEnd,
+        onDragLocate = onDragLocate,
+        gestures = gestures,
         insetContent = kind != LiveKind.MUSIC && kind != LiveKind.PHOTOS,
         modifier = modifier
     ) { onColor ->

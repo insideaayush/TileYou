@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.tileyou.launcher.model.DefaultMidColumns
+import com.tileyou.launcher.model.DefaultPageId
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.ui.theme.BackgroundKind
 import com.tileyou.launcher.ui.theme.BackgroundStyle
@@ -51,6 +52,7 @@ class PrefsStore(private val context: Context) {
     private val iconScaleFactorKey = floatPreferencesKey("icon_scale_factor")
     private val iconScaleVersionKey = intPreferencesKey("icon_scale_version")
     private val homeColumnsKey = intPreferencesKey("home_columns")
+    private val currentPageKey = stringPreferencesKey("current_page")
 
     val shape: Flow<TileShape> = context.prefsDataStore.data.map { p ->
         runCatching { TileShape.valueOf(p[shapeKey] ?: "ROUND") }.getOrDefault(TileShape.ROUND)
@@ -205,6 +207,14 @@ class PrefsStore(private val context: Context) {
 
     suspend fun setHomeColumns(count: Int) {
         context.prefsDataStore.edit { it[homeColumnsKey] = count.coerceIn(2, 4) }
+    }
+
+    val currentPage: Flow<String> = context.prefsDataStore.data.map { p ->
+        p[currentPageKey] ?: DefaultPageId
+    }
+
+    suspend fun setCurrentPage(id: String) {
+        context.prefsDataStore.edit { it[currentPageKey] = id }
     }
 
     /** Map the old named steps onto the slider. The old large step becomes the default. */

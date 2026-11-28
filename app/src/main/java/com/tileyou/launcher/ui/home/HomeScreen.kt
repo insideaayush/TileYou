@@ -1,12 +1,11 @@
 package com.tileyou.launcher.ui.home
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -30,19 +29,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,7 +54,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -59,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tileyou.launcher.R
 import com.tileyou.launcher.model.HomeTile
-import com.tileyou.launcher.model.PlacedTile
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
@@ -80,9 +81,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 private val TimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 private val WeekdayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
@@ -90,20 +88,18 @@ private val DateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Lo
 
 @Composable
 fun HomeScreen(
+    pageId: String,
     homeTiles: List<HomeTile>,
     isEditMode: Boolean,
     onTileTap: (HomeTile) -> Unit,
     onTileLongPress: (Tile) -> Unit,
     onRemoveTile: (Tile) -> Unit,
     onResizeTile: (Tile, TileSize) -> Unit,
-    onMoveTile: (String, Int) -> Unit,
-    onDragFinished: () -> Unit,
+    onPlaceTile: (String, String, Int) -> Unit,
     onDoneEditing: () -> Unit,
     onOpenCustomize: () -> Unit,
     onOpenTileYouSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenAllApps: () -> Unit,
     onTuneBounds: (Rect) -> Unit = {},
     onSettingsBounds: (Rect) -> Unit = {},
     onTileBounds: (Rect) -> Unit = {},
@@ -121,12 +117,13 @@ fun HomeScreen(
     val muted = if (contrast) ink.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
     val textStyle = pageTextStyle(onClearWallpaper, wallpaperDarkText)
 
+    val scroll = rememberScrollState()
     BoxWithConstraints(modifier = modifier.fillMaxSize().statusBarsPadding()) {
         val editMode = rememberUpdatedState(isEditMode)
         val dismiss = rememberUpdatedState(onDoneEditing)
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .heightIn(min = maxHeight)
                 .pointerInput(Unit) {
                     val slop = viewConfiguration.touchSlop
@@ -166,6 +163,8 @@ fun HomeScreen(
                 Spacer(Modifier.height(16.dp))
             }
             TileGrid(
+                pageId = pageId,
+                scroll = scroll,
                 homeTiles = homeTiles,
                 isEditMode = isEditMode,
                 liveEnabled = liveEnabled,
@@ -177,22 +176,13 @@ fun HomeScreen(
                 onTileLongPress = onTileLongPress,
                 onRemoveTile = onRemoveTile,
                 onResizeTile = onResizeTile,
-                onMoveTile = onMoveTile,
-                onDragFinished = onDragFinished,
+                onPlaceTile = onPlaceTile,
                 onTileBounds = onTileBounds,
                 midColumns = midColumns
             )
-            Spacer(Modifier.height(96.dp).navigationBarsPadding())
+            // Clears the fixed page dots and search bar.
+            Spacer(Modifier.height(132.dp).navigationBarsPadding())
         }
-
-        Dock(
-            onOpenSearch = onOpenSearch,
-            onOpenAllApps = onOpenAllApps,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp)
-        )
     }
 }
 
@@ -293,6 +283,8 @@ private fun Header(
 
 @Composable
 private fun TileGrid(
+    pageId: String,
+    scroll: ScrollState,
     homeTiles: List<HomeTile>,
     isEditMode: Boolean,
     liveEnabled: Boolean,
@@ -304,8 +296,7 @@ private fun TileGrid(
     onTileLongPress: (Tile) -> Unit,
     onRemoveTile: (Tile) -> Unit,
     onResizeTile: (Tile, TileSize) -> Unit,
-    onMoveTile: (String, Int) -> Unit,
-    onDragFinished: () -> Unit,
+    onPlaceTile: (String, String, Int) -> Unit,
     onTileBounds: (Rect) -> Unit,
     midColumns: Int
 ) {
@@ -315,164 +306,188 @@ private fun TileGrid(
         tween(durationMillis = 180, easing = FastOutSlowInEasing)
     }
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    var draggingId by remember { mutableStateOf<String?>(null) }
-    var hoverIndex by remember { mutableStateOf(-1) }
-    val origin = remember { mutableStateOf(Offset.Zero) }
-    val finger = remember { mutableStateOf(Offset.Zero) }
-    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val bridge = LocalHomeDrag.current
+    val spot = remember(pageId) { PageGrid() }
+    DisposableEffect(pageId) {
+        onDispose { bridge.grids.remove(pageId) }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cellSize = (maxWidth - gap * (columns - 1)) / columns
         // A square cell makes small and medium tiles square. The gap cancels on
         // a 2×2 medium tile, so its outer shape is square too.
         val rowHeight = cellSize
-        val tiles = homeTiles.map { it.tile }
-        val fromIndex = draggingId?.let { id -> tiles.indexOfFirst { it.id == id } } ?: -1
-        val shown = if (fromIndex >= 0 && hoverIndex in tiles.indices && hoverIndex != fromIndex) {
-            packTiles(movedTiles(tiles, fromIndex, hoverIndex), columns)
-        } else {
-            packTiles(tiles, columns)
+        val cellPx = with(density) { cellSize.toPx() }
+        val rowPx = with(density) { rowHeight.toPx() }
+        val gapPx = with(density) { gap.toPx() }
+        SideEffect {
+            spot.cell = cellPx
+            spot.row = rowPx
+            spot.gap = gapPx
+            spot.columns = columns
+            spot.scroll = scroll
+            bridge.grids[pageId] = spot
         }
-        val totalRows = shown.maxOfOrNull { it.row + it.tile.size.spanRows(columns) } ?: 0
-        val anchorId = shown.minByOrNull { it.row * 8 + it.col }?.tile?.id
+
+        val dragId = bridge.tileId
+        val ownsDrag = bridge.active && bridge.sourcePageId == pageId && dragId != null
+        val hovering = bridge.active && bridge.hoverPageId == pageId
+        val incoming = if (bridge.active) bridge.homeTile?.tile else null
+        val base = homeTiles.map { it.tile }.filter { !(ownsDrag && it.id == dragId) }
+        val layout = if (hovering && incoming != null) {
+            val at = bridge.hoverIndex.coerceIn(0, base.size)
+            base.toMutableList().apply { add(at, incoming) }
+        } else {
+            base
+        }
+        val placed = packTiles(layout, columns)
+        val placedById = placed.associateBy { it.tile.id }
+        val totalRows = placed.maxOfOrNull { it.row + it.tile.size.spanRows(columns) } ?: 0
+        val contentHeight = if (layout.isEmpty()) {
+            0.dp
+        } else {
+            rowHeight * totalRows + gap * maxOf(0, totalRows - 1)
+        }
+        val held = bridge.homeTile?.tile
+        val heldHeight = if (ownsDrag && held != null) {
+            val rows = held.size.spanRows(columns)
+            with(density) { bridge.originY.toDp() } + rowHeight * rows + gap * (rows - 1)
+        } else {
+            0.dp
+        }
         val gridHeight by animateDpAsState(
-            targetValue = rowHeight * totalRows + gap * maxOf(0, totalRows - 1),
+            targetValue = maxOf(contentHeight, heldHeight),
             animationSpec = move,
             label = "gridHeight"
         )
+        val showGrid = homeTiles.isNotEmpty() || (hovering && incoming != null)
+        val anchorId = homeTiles.minByOrNull { it.tile.order }?.tile?.id
 
-        fun topLeft(list: List<PlacedTile>, id: String): Offset {
-            val item = list.firstOrNull { it.tile.id == id } ?: return Offset.Zero
-            return with(density) {
-                Offset(
-                    ((cellSize + gap) * item.col).toPx(),
-                    ((rowHeight + gap) * item.row).toPx()
-                )
-            }
-        }
-
-        if (homeTiles.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 48.dp)
-                    .onGloballyPositioned { onTileBounds(it.boundsInRoot()) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_hint),
-                    style = MaterialTheme.typography.bodyLarge.merge(emptyStyle),
-                    color = emptyColor
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(gridHeight)
-            ) {
-                shown.forEach { placedTile ->
-                    val homeTile = homeTiles.firstOrNull { it.tile.id == placedTile.tile.id } ?: return@forEach
-                    val id = placedTile.tile.id
-                    val dragging = draggingId == id
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (showGrid) Modifier.heightIn(min = gridHeight) else Modifier.padding(vertical = 48.dp))
+                .onGloballyPositioned { spot.window = it.positionInWindow() }
+        ) {
+            if (!showGrid) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { onTileBounds(it.boundsInRoot()) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.empty_hint),
+                        style = MaterialTheme.typography.bodyLarge.merge(emptyStyle),
+                        color = emptyColor
+                    )
+                }
+            } else {
+                placed.forEach { item ->
+                    if (homeTiles.any { it.tile.id == item.tile.id }) return@forEach
+                    key(item.tile.id) {
+                        val span = item.tile.size.spanColumns(columns)
+                        val rows = item.tile.size.spanRows(columns)
+                        val holeX = (cellSize + gap) * item.col
+                        val holeY = (rowHeight + gap) * item.row
+                        val holeW = cellSize * span + gap * (span - 1)
+                        val holeH = rowHeight * rows + gap * (rows - 1)
+                        val animX by animateDpAsState(holeX, move, label = "holeX")
+                        val animY by animateDpAsState(holeY, move, label = "holeY")
+                        Box(
+                            Modifier
+                                .offset {
+                                    IntOffset(animX.toPx().roundToInt(), animY.toPx().roundToInt())
+                                }
+                                .size(holeW, holeH)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        )
+                    }
+                }
+                homeTiles.forEach { homeTile ->
+                    val id = homeTile.tile.id
+                    val draggingThis = ownsDrag && id == dragId
+                    val item = placedById[id]
+                    if (!draggingThis && item == null) return@forEach
                     key(id) {
-                        val targetX = (cellSize + gap) * placedTile.col
-                        val targetY = (rowHeight + gap) * placedTile.row
-                        val span = placedTile.tile.size.spanColumns(columns)
-                        val rows = placedTile.tile.size.spanRows(columns)
+                        val span = homeTile.tile.size.spanColumns(columns)
+                        val rows = homeTile.tile.size.spanRows(columns)
+                        val targetX = if (item != null) (cellSize + gap) * item.col else 0.dp
+                        val targetY = if (item != null) (rowHeight + gap) * item.row else 0.dp
                         val targetW = cellSize * span + gap * (span - 1)
                         val targetH = rowHeight * rows + gap * (rows - 1)
-                        val posSpec = if (dragging) snap() else move
-                        val animX by animateDpAsState(targetX, posSpec, label = "x")
-                        val animY by animateDpAsState(targetY, posSpec, label = "y")
+                        val animX by animateDpAsState(targetX, move, label = "x")
+                        val animY by animateDpAsState(targetY, move, label = "y")
                         val w by animateDpAsState(targetW, move, label = "w")
                         val h by animateDpAsState(targetH, move, label = "h")
+                        val holdX = if (draggingThis) bridge.originX + bridge.compensationX else 0f
+                        val holdY = if (draggingThis) {
+                            bridge.originY + (scroll.value - bridge.anchorScroll)
+                        } else {
+                            0f
+                        }
                         val tileModifier = Modifier
                             .then(
-                                if (id == anchorId) {
+                                if (id == anchorId && !draggingThis) {
                                     Modifier.onGloballyPositioned { onTileBounds(it.boundsInRoot()) }
                                 } else {
                                     Modifier
                                 }
                             )
-                            .zIndex(if (dragging) 2f else 0f)
+                            .zIndex(if (draggingThis) 1f else 0f)
                             .offset {
-                                if (draggingId == id) {
-                                    IntOffset(origin.value.x.roundToInt(), origin.value.y.roundToInt())
+                                if (draggingThis) {
+                                    IntOffset(holdX.roundToInt(), holdY.roundToInt())
                                 } else {
                                     IntOffset(animX.toPx().roundToInt(), animY.toPx().roundToInt())
                                 }
                             }
-                            .size(w, h)
+                            .size(if (draggingThis) targetW else w, if (draggingThis) targetH else h)
+                            .graphicsLayer { alpha = if (draggingThis) 0f else 1f }
 
                         val dragStart = {
-                            settleJob?.cancel()
-                            origin.value = topLeft(packTiles(tiles, columns), id)
-                            finger.value = Offset.Zero
-                            hoverIndex = tiles.indexOfFirst { it.id == id }
-                            draggingId = id
-                        }
-                        val dragDelta: (Offset) -> Unit = drag@{ delta ->
-                            finger.value += delta
-                            val item = tiles.firstOrNull { it.id == id } ?: return@drag
-                            val span = item.size.spanColumns(columns)
-                            val rows = item.size.spanRows(columns)
-                            val half = with(density) {
-                                Offset(
-                                    (cellSize * span + gap * (span - 1)).toPx(),
-                                    (rowHeight * rows + gap * (rows - 1)).toPx()
-                                )
-                            } / 2f
-                            val next = bestInsertion(
-                                tiles = tiles,
-                                draggingId = id,
-                                center = origin.value + finger.value + half,
-                                cellSize = cellSize,
-                                rowHeight = rowHeight,
-                                gap = gap,
-                                density = density,
-                                current = hoverIndex,
-                                columns = columns
+                            val packed = packTiles(homeTiles.map { it.tile }, columns)
+                            val at = packed.firstOrNull { it.tile.id == id }
+                            val origin = if (at == null) {
+                                Offset.Zero
+                            } else {
+                                with(density) {
+                                    Offset(
+                                        ((cellSize + gap) * at.col).toPx(),
+                                        ((rowHeight + gap) * at.row).toPx()
+                                    )
+                                }
+                            }
+                            val index = homeTiles.indexOfFirst { it.tile.id == id }.coerceAtLeast(0)
+                            bridge.begin(
+                                tile = homeTile,
+                                pageId = pageId,
+                                origin = origin,
+                                width = with(density) { targetW.toPx() },
+                                height = with(density) { targetH.toPx() },
+                                window = spot.window,
+                                index = index,
+                                scroll = scroll.value
                             )
-                            if (next != hoverIndex) hoverIndex = next
-                        }
-                        val dragTranslation = {
-                            if (draggingId == id) finger.value else Offset.Zero
                         }
                         val dragEnd = {
-                            val from = tiles.indexOfFirst { it.id == id }
-                            val target = hoverIndex
-                            val landing = if (from >= 0 && target in tiles.indices && target != from) {
-                                val reordered = movedTiles(tiles, from, target)
-                                onMoveTile(id, target)
-                                onDragFinished()
-                                topLeft(packTiles(reordered, columns), id) - origin.value
-                            } else {
-                                Offset.Zero
+                            bridge.closing = true
+                            if (bridge.tileId == id) {
+                                val page = bridge.hoverPageId ?: pageId
+                                onPlaceTile(id, page, bridge.hoverIndex.coerceAtLeast(0))
                             }
-                            hoverIndex = -1
-                            val start = finger.value
-                            settleJob = scope.launch {
-                                val travel = Animatable(start, Offset.VectorConverter)
-                                travel.animateTo(landing, tween(180, easing = FastOutSlowInEasing)) {
-                                    finger.value = value
-                                }
-                                if (draggingId == id) {
-                                    draggingId = null
-                                    finger.value = Offset.Zero
-                                }
-                            }
+                            bridge.end()
                         }
-
-                        val kind = if (liveEnabled && placedTile.tile.shortcutId == null) {
-                            liveKind(placedTile.tile.packageName)
+                        val locate: (Offset) -> Unit = { bridge.locate(it) }
+                        val kind = if (liveEnabled && homeTile.tile.shortcutId == null) {
+                            liveKind(homeTile.tile.packageName)
                         } else {
                             null
                         }
                         if (kind == LiveKind.CLOCK) {
                             ClockTile(
-                                tile = placedTile.tile,
+                                tile = homeTile.tile,
                                 app = homeTile.app,
                                 shape = shape,
                                 tick = tick,
@@ -481,16 +496,16 @@ private fun TileGrid(
                                 onLongPress = { onTileLongPress(homeTile.tile) },
                                 onRemove = { onRemoveTile(homeTile.tile) },
                                 onResize = { next -> onResizeTile(homeTile.tile, next) },
-                                isDragging = dragging,
-                                dragTranslation = dragTranslation,
+                                isDragging = draggingThis,
                                 onDragStart = dragStart,
-                                onDragDelta = dragDelta,
+                                onDragDelta = {},
                                 onDragEnd = dragEnd,
+                                onDragLocate = locate,
                                 modifier = tileModifier
                             )
                         } else if (kind != null) {
                             SystemLiveTile(
-                                tile = placedTile.tile,
+                                tile = homeTile.tile,
                                 app = homeTile.app,
                                 kind = kind,
                                 shape = shape,
@@ -500,11 +515,11 @@ private fun TileGrid(
                                 onLongPress = { onTileLongPress(homeTile.tile) },
                                 onRemove = { onRemoveTile(homeTile.tile) },
                                 onResize = { next -> onResizeTile(homeTile.tile, next) },
-                                isDragging = dragging,
-                                dragTranslation = dragTranslation,
+                                isDragging = draggingThis,
                                 onDragStart = dragStart,
-                                onDragDelta = dragDelta,
+                                onDragDelta = {},
                                 onDragEnd = dragEnd,
+                                onDragLocate = locate,
                                 modifier = tileModifier
                             )
                         } else {
@@ -516,11 +531,11 @@ private fun TileGrid(
                                 onLongPress = { onTileLongPress(homeTile.tile) },
                                 onRemove = { onRemoveTile(homeTile.tile) },
                                 onResize = { next -> onResizeTile(homeTile.tile, next) },
-                                isDragging = dragging,
-                                dragTranslation = dragTranslation,
+                                isDragging = draggingThis,
                                 onDragStart = dragStart,
-                                onDragDelta = dragDelta,
+                                onDragDelta = {},
                                 onDragEnd = dragEnd,
+                                onDragLocate = locate,
                                 modifier = tileModifier
                             )
                         }
@@ -531,71 +546,56 @@ private fun TileGrid(
     }
 }
 
-
-private operator fun Offset.div(scale: Float) = Offset(x / scale, y / scale)
-
-private fun movedTiles(tiles: List<Tile>, from: Int, to: Int): List<Tile> {
-    if (from == to || from !in tiles.indices || to !in tiles.indices) return tiles
-    return tiles.toMutableList().apply { add(to, removeAt(from)) }
-}
-
-/** Picks the list index whose packed slot sits closest to the finger, and keeps the current slot until another is clearly closer. */
-private fun bestInsertion(
-    tiles: List<Tile>,
-    draggingId: String,
-    center: Offset,
-    cellSize: Dp,
-    rowHeight: Dp,
-    gap: Dp,
-    density: Density,
-    current: Int,
-    columns: Int
-): Int {
-    val from = tiles.indexOfFirst { it.id == draggingId }
-    if (from < 0) return current
-    val stay = if (current in tiles.indices) current else from
-    fun distance(index: Int): Float {
-        val placed = packTiles(movedTiles(tiles, from, index), columns)
-        val slot = slotCenter(placed, draggingId, cellSize, rowHeight, gap, density, columns)
-        val dx = slot.x - center.x
-        val dy = slot.y - center.y
-        return sqrt(dx * dx + dy * dy)
-    }
-    val stayDist = distance(stay)
-    var closest = stay
-    var closestDist = stayDist
-    for (index in tiles.indices) {
-        if (index == stay) continue
-        val d = distance(index)
-        if (d < closestDist) {
-            closest = index
-            closestDist = d
-        }
-    }
-    val margin = with(density) { 20.dp.toPx() }
-    return if (closest != stay && stayDist - closestDist > margin) closest else stay
-}
-
-private fun slotCenter(
-    placed: List<PlacedTile>,
-    id: String,
-    cellSize: Dp,
-    rowHeight: Dp,
-    gap: Dp,
-    density: Density,
-    columns: Int
-): Offset {
-    val item = placed.firstOrNull { it.tile.id == id } ?: return Offset.Zero
-    val span = item.tile.size.spanColumns(columns)
-    val rows = item.tile.size.spanRows(columns)
-    val topLeft = with(density) {
-        Offset(((cellSize + gap) * item.col).toPx(), ((rowHeight + gap) * item.row).toPx())
-    }
-    val size = with(density) {
-        Offset(
-            (cellSize * span + gap * (span - 1)).toPx(),
-            (rowHeight * rows + gap * (rows - 1)).toPx()
+@Composable
+fun DraggedTileOverlay(homeTile: HomeTile, modifier: Modifier = Modifier) {
+    val shape = LocalTileShape.current
+    val live = LocalLiveTiles.current
+    val tick = rememberTicker(enabled = live)
+    val kind = if (live && homeTile.tile.shortcutId == null) liveKind(homeTile.tile.packageName) else null
+    val tile = homeTile.tile
+    if (kind == LiveKind.CLOCK) {
+        ClockTile(
+            tile = tile,
+            app = homeTile.app,
+            shape = shape,
+            tick = tick,
+            isEditMode = true,
+            onTap = {},
+            onLongPress = {},
+            onRemove = {},
+            onResize = {},
+            isDragging = true,
+            gestures = false,
+            modifier = modifier
+        )
+    } else if (kind != null) {
+        SystemLiveTile(
+            tile = tile,
+            app = homeTile.app,
+            kind = kind,
+            shape = shape,
+            tick = tick,
+            isEditMode = true,
+            onTap = {},
+            onLongPress = {},
+            onRemove = {},
+            onResize = {},
+            isDragging = true,
+            gestures = false,
+            modifier = modifier
+        )
+    } else {
+        AppTile(
+            homeTile = homeTile,
+            shape = shape,
+            isEditMode = true,
+            onTap = {},
+            onLongPress = {},
+            onRemove = {},
+            onResize = {},
+            isDragging = true,
+            gestures = false,
+            modifier = modifier
         )
     }
-    return topLeft + size / 2f
 }

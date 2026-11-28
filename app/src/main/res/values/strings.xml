@@ -9,6 +9,14 @@
     <string name="pin">Add to home</string>
     <string name="unpin">Remove from home</string>
     <string name="actions">Actions</string>
+    <string name="screens">screens</string>
+    <string name="add_screen">add screen</string>
+    <string name="hide_screen">hide screen</string>
+    <string name="show_screen">show screen</string>
+    <string name="delete_screen">delete screen</string>
+    <string name="screen_hidden">hidden</string>
+    <string name="screen_empty">empty</string>
+    <string name="screen_number">screen %1$d</string>
     <string name="resize">Resize</string>
     <string name="customize">Customize home screen</string>
     <string name="settings">settings</string>

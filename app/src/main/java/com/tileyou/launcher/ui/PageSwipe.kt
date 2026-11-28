@@ -13,22 +13,33 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Shared with the tile gesture so a picked-up tile keeps the finger. */
 class TileGestureGate {
     var dragClaimed: Boolean = false
+
+    /**
+     * Set for the whole tile drag, including after the tile's own gesture is
+     * clipped away. Cleared only once the drop has parked on a home screen.
+     */
+    var pagingBlocked: Boolean = false
+    var fling: Job? = null
 }
 
 val LocalTileGestureGate = staticCompositionLocalOf { TileGestureGate() }
 
 /**
- * Drags between home (0) and all-apps (1). The page position tracks the finger;
- * a flick or a release past the midpoint settles with a spring.
+ * Drags across home screens and then all apps. [pageCount] includes all apps as
+ * the last stop. The page position tracks the finger; a flick or a release past
+ * the midpoint settles one stop with a spring.
  */
 fun Modifier.fingerPageSwipe(
     progress: Animatable<Float, AnimationVector1D>,
+    pageCount: State<Int>,
     gate: TileGestureGate,
     enabled: State<Boolean>
 ): Modifier = pointerInput(progress, gate) {
@@ -50,22 +61,33 @@ fun Modifier.fingerPageSwipe(
             var horizontal: Boolean? = null
             var current = progress.value
             val tracker = VelocityTracker()
+            var follow: kotlinx.coroutines.Job? = null
 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if ((!enabled.value || gate.dragClaimed) && horizontal != true) break
+                if (!enabled.value || gate.dragClaimed || gate.pagingBlocked) {
+                    follow?.cancel()
+                    gate.fling?.cancel()
+                    break
+                }
                 if (!change.pressed) {
-                    if (horizontal == true) {
+                    if (horizontal == true && !gate.pagingBlocked && !gate.dragClaimed) {
                         change.consume()
                         val vx = tracker.calculateVelocity().x
+                        val max = (pageCount.value - 1).coerceAtLeast(0).toFloat()
+                        val base = floor(current).coerceIn(0f, max)
+                        val next = (base + 1f).coerceAtMost(max)
                         val target = when {
-                            vx < -900f -> 1f
-                            vx > 900f -> 0f
-                            current >= 0.45f -> 1f
-                            else -> 0f
+                            vx < -900f -> next
+                            vx > 900f -> base
+                            current - base >= 0.45f -> next
+                            else -> base
                         }
-                        scope.launch {
+                        follow?.cancel()
+                        gate.fling?.cancel()
+                        gate.fling = scope.launch {
+                            if (gate.pagingBlocked || gate.dragClaimed) return@launch
                             progress.animateTo(
                                 target,
                                 spring(
@@ -88,9 +110,11 @@ fun Modifier.fingerPageSwipe(
                 }
                 change.consume()
                 tracker.addPosition(change.uptimeMillis, change.position)
-                current = (current - delta.x / width).coerceIn(0f, 1f)
+                val max = (pageCount.value - 1).coerceAtLeast(0).toFloat()
+                current = (current - delta.x / width).coerceIn(0f, max)
                 val next = current
-                scope.launch { progress.snapTo(next) }
+                follow?.cancel()
+                follow = scope.launch { progress.snapTo(next) }
             }
         }
     }

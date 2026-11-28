@@ -96,6 +96,7 @@ fun PersonalizeSheet(
     onToggleNotifications: (Boolean) -> Unit,
     onManageNotifications: () -> Unit,
     onReplayTutorial: () -> Unit,
+    onOpenScreens: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -190,6 +191,21 @@ fun PersonalizeSheet(
                     .clip(RoundedCornerShape(24.dp))
                     .background(scheme.surfaceContainerLow)
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(onClick = onOpenScreens)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.screens),
+                        fontSize = 16.sp,
+                        color = scheme.onSurface
+                    )
+                }
+                AccessDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

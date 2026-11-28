@@ -45,6 +45,8 @@ fun AppTile(
     onDragStart: () -> Unit = {},
     onDragDelta: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    onDragLocate: (Offset) -> Unit = {},
+    gestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val app = homeTile.app
@@ -68,6 +70,8 @@ fun AppTile(
         onDragStart = onDragStart,
         onDragDelta = onDragDelta,
         onDragEnd = onDragEnd,
+        onDragLocate = onDragLocate,
+        gestures = gestures,
         modifier = modifier
     ) { onColor ->
         if (app != null && size == TileSize.STRIP) {

@@ -60,6 +60,8 @@ fun ClockTile(
     onDragStart: () -> Unit = {},
     onDragDelta: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    onDragLocate: (Offset) -> Unit = {},
+    gestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -90,6 +92,8 @@ fun ClockTile(
         onDragStart = onDragStart,
         onDragDelta = onDragDelta,
         onDragEnd = onDragEnd,
+        onDragLocate = onDragLocate,
+        gestures = gestures,
         modifier = modifier
     ) { onColor ->
         FlipFace(showB = showB, modifier = Modifier.fillMaxSize()) { faceB ->

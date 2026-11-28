@@ -22,7 +22,11 @@ import com.tileyou.launcher.live.LiveCenter
 import com.tileyou.launcher.live.LiveKind
 import com.tileyou.launcher.live.liveKind
 import com.tileyou.launcher.model.DefaultMidColumns
+import com.tileyou.launcher.model.DefaultPageId
+import com.tileyou.launcher.model.HomePage
+import com.tileyou.launcher.model.collapseEmptyPages
 import com.tileyou.launcher.model.HomeTile
+import com.tileyou.launcher.model.MaxHomePages
 import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.model.TileSize
@@ -68,12 +72,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val store = PinnedTilesStore(application)
     private val prefs = PrefsStore(application)
     private val shortcutGate = Mutex()
+    private val pageWrite = Mutex()
+    private var tilesLoaded = false
+    private var pagesLoaded = false
+    private var layoutReady = false
     private var shortcutCallback: LauncherApps.Callback? = null
 
     val allApps: List<AppInfo> = appsRepository.loadApps()
     val shortcuts = MutableStateFlow<Map<String, List<AppShortcut>>>(emptyMap())
 
     private val tiles = MutableStateFlow<List<Tile>>(emptyList())
+    private val pages = MutableStateFlow(listOf(HomePage(DefaultPageId)))
+
+    /** Every home screen, including ones the user has hidden. */
+    val homePages: StateFlow<List<HomePage>> = pages
+
+    /** The home screen new pins land on. All apps is not a home screen. */
+    val currentPageId = MutableStateFlow(DefaultPageId)
 
     val homeTiles: StateFlow<List<HomeTile>> = combine(tiles, shortcuts) { list, actions ->
         list.map { tile ->
@@ -209,8 +224,204 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 tiles.value = saved
             }
-            store.tiles.collect { tiles.value = it }
+            tilesLoaded = true
+            onLayoutReady()
         }
+        viewModelScope.launch {
+            val incoming = store.pages.first()
+            val stored = normalizePages(incoming)
+            val savedPage = prefs.currentPage.first()
+            if (stored.any { it.id == savedPage && !it.hidden }) {
+                currentPageId.value = savedPage
+            } else if (stored.none { it.id == currentPageId.value && !it.hidden }) {
+                currentPageId.value = stored.first { !it.hidden }.id
+            }
+            pages.value = stored
+            pagesLoaded = true
+            onLayoutReady()
+        }
+    }
+
+    private fun onLayoutReady() {
+        if (!tilesLoaded || !pagesLoaded) return
+        layoutReady = true
+        rehomeStrandedTiles()
+        reconcilePages()
+        persistPages()
+    }
+
+    /** Tiles saved on a screen that no longer exists go to the end of the first visible screen. */
+    private fun rehomeStrandedTiles() {
+        val ids = pages.value.map { it.id }.toSet()
+        val current = tiles.value
+        val stranded = current.filter { it.pageId !in ids }
+        if (stranded.isEmpty()) return
+        val home = pages.value.firstOrNull { !it.hidden }?.id ?: DefaultPageId
+        var order = (current.filter { it.pageId == home }.maxOfOrNull { it.order } ?: -1) + 1
+        val moved = stranded.associate { it.id to it.copy(pageId = home, order = order++) }
+        tiles.value = current.map { moved[it.id] ?: it }
+        persistTiles()
+    }
+
+    private fun normalizePages(stored: List<HomePage>): List<HomePage> {
+        val loaded = stored.ifEmpty { listOf(HomePage(DefaultPageId)) }
+        return if (loaded.any { !it.hidden }) {
+            loaded
+        } else {
+            loaded.mapIndexed { index, page -> if (index == 0) page.copy(hidden = false) else page }
+        }
+    }
+
+    fun setCurrentPage(id: String) {
+        if (pages.value.none { it.id == id && !it.hidden }) return
+        if (currentPageId.value == id) return
+        currentPageId.value = id
+        viewModelScope.launch { prefs.setCurrentPage(id) }
+    }
+
+    /** A blank screen that disappears unless a tile is dropped on it. Not written to disk yet. */
+    fun beginDragPage(): String? {
+        pages.value.firstOrNull { it.provisional }?.let { return it.id }
+        if (pages.value.size >= MaxHomePages) return null
+        val page = HomePage(id = java.util.UUID.randomUUID().toString(), provisional = true)
+        pages.value = pages.value + page
+        return page.id
+    }
+
+    fun discardDragPage(id: String) {
+        val page = pages.value.find { it.id == id } ?: return
+        if (!page.provisional) return
+        pages.value = pages.value.filterNot { it.id == id }
+        if (currentPageId.value == id) {
+            currentPageId.value = pages.value.firstOrNull { !it.hidden }?.id ?: DefaultPageId
+        }
+    }
+
+    fun commitDragPage(id: String) {
+        if (pages.value.none { it.id == id && it.provisional }) return
+        pages.value = pages.value.map { if (it.id == id) it.copy(provisional = false) else it }
+        reconcilePages(force = true)
+        persistPages()
+    }
+
+    /** Moves a tile to [index] on [pageId]. [index] counts the other tiles on that screen. */
+    fun placeTile(id: String, pageId: String, index: Int) {
+        if (pages.value.none { it.id == pageId }) return
+        val current = tiles.value
+        val tile = current.find { it.id == id } ?: return
+        val source = current.filter { it.pageId == tile.pageId && it.id != id }.sortedBy { it.order }
+        val destination = if (tile.pageId == pageId) {
+            source.toMutableList()
+        } else {
+            current.filter { it.pageId == pageId && it.id != id }.sortedBy { it.order }.toMutableList()
+        }
+        destination.add(index.coerceIn(0, destination.size), tile.copy(pageId = pageId))
+        val targetOrdered = destination.mapIndexed { order, item -> item.copy(order = order, pageId = pageId) }
+        val sourceOrdered = if (tile.pageId == pageId) {
+            emptyList()
+        } else {
+            source.mapIndexed { order, item -> item.copy(order = order) }
+        }
+        val updates = (targetOrdered + sourceOrdered).associateBy { it.id }
+        tiles.value = current.map { updates[it.id] ?: it }
+        reconcilePages(force = true)
+    }
+
+    fun addPage() {
+        val current = pages.value
+        if (current.size >= MaxHomePages) return
+        val last = current.lastOrNull { !it.provisional }
+        if (last != null && !last.hidden && tiles.value.none { it.pageId == last.id }) {
+            currentPageId.value = last.id
+            return
+        }
+        val page = HomePage(id = java.util.UUID.randomUUID().toString(), fromPages = true)
+        pages.value = current + page
+        currentPageId.value = page.id
+        reconcilePages(force = true)
+        persistPages()
+    }
+
+    /** Puts screens in the order of [ids]. Screens not listed keep their place at the end. */
+    fun reorderPages(ids: List<String>) {
+        val current = pages.value
+        val byId = current.associateBy { it.id }
+        val ordered = ids.mapNotNull { byId[it] }
+        val next = ordered + current.filter { it.id !in ids }
+        if (next == current) return
+        pages.value = next
+        reconcilePages(force = true)
+        persistPages()
+    }
+
+    fun deletePage(id: String) {
+        val current = pages.value
+        val page = current.find { it.id == id } ?: return
+        val visible = current.count { !it.hidden }
+        if (current.size <= 1) return
+        if (!page.hidden && visible <= 1) return
+        val next = current.filterNot { it.id == id }
+        val nextTiles = tiles.value.filterNot { it.pageId == id }
+        val oldIndex = current.indexOfFirst { it.id == currentPageId.value }
+        pages.value = next
+        tiles.value = nextTiles
+        focusNearest(next, oldIndex)
+        reconcilePages(force = true)
+        persistPages()
+        viewModelScope.launch { store.save(tiles.value) }
+    }
+
+    fun setPageHidden(id: String, hidden: Boolean) {
+        val current = pages.value
+        val page = current.find { it.id == id } ?: return
+        if (page.hidden == hidden) return
+        if (hidden && current.count { !it.hidden } <= 1) return
+        val next = current.map { if (it.id == id) it.copy(hidden = hidden) else it }
+        pages.value = next
+        if (hidden && currentPageId.value == id) {
+            currentPageId.value = next.first { !it.hidden }.id
+        }
+        persistPages()
+    }
+
+    /**
+     * Drops a screen that has no icons, unless it is the last screen and was
+     * added from the screens view. While a drag is still choosing a screen,
+     * this waits so the blank screen behind the finger is not removed early.
+     */
+    private fun reconcilePages(force: Boolean = false) {
+        if (!layoutReady) return
+        if (!force && pages.value.any { it.provisional }) return
+        val previousIndex = pages.value.indexOfFirst { it.id == currentPageId.value }
+        val collapsed = collapseEmptyPages(pages.value, tiles.value.map { it.pageId }.toSet())
+        if (collapsed == pages.value) return
+        pages.value = collapsed
+        focusNearest(collapsed, previousIndex)
+        persistPages()
+    }
+
+    private fun focusNearest(pages: List<HomePage>, previousIndex: Int) {
+        if (pages.any { it.id == currentPageId.value && !it.hidden }) return
+        val visible = pages.withIndex().filter { !it.value.hidden }
+        val pick = if (visible.isEmpty()) {
+            pages.firstOrNull()
+        } else {
+            visible.minBy { kotlin.math.abs(it.index - previousIndex.coerceAtLeast(0)) }.value
+        }
+        if (pick != null) currentPageId.value = pick.id
+    }
+
+    private fun persistPages() {
+        val snapshot = pages.value
+        viewModelScope.launch {
+            pageWrite.withLock { store.savePages(snapshot) }
+        }
+    }
+
+    private fun landingPageId(): String {
+        val available = pages.value
+        val current = available.find { it.id == currentPageId.value && !it.hidden }
+        return current?.id ?: available.firstOrNull { !it.hidden }?.id ?: DefaultPageId
     }
 
     fun launch(app: AppInfo) {
@@ -234,12 +445,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun pin(packageName: String, size: TileSize = TileSize.MEDIUM) {
         val current = tiles.value
         if (current.any { it.packageName == packageName && it.shortcutId == null }) return
+        val pageId = landingPageId()
+        val order = (current.filter { it.pageId == pageId }.maxOfOrNull { it.order } ?: -1) + 1
         setTiles(
             current + Tile(
                 id = packageName,
                 packageName = packageName,
                 size = size,
-                order = current.size
+                order = order,
+                pageId = pageId
             )
         )
     }
@@ -248,14 +462,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val current = tiles.value
         val id = tileId(shortcut.packageName, shortcut.id)
         if (current.any { it.id == id }) return
+        val pageId = landingPageId()
+        val order = (current.filter { it.pageId == pageId }.maxOfOrNull { it.order } ?: -1) + 1
         setTiles(
             current + Tile(
                 id = id,
                 packageName = shortcut.packageName,
                 size = TileSize.MEDIUM,
-                order = current.size,
+                order = order,
                 shortcutId = shortcut.id,
-                shortcutLabel = shortcut.label
+                shortcutLabel = shortcut.label,
+                pageId = pageId
             )
         )
     }
@@ -455,12 +672,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun moveTile(id: String, toIndex: Int) {
-        val current = tiles.value.toMutableList()
-        val from = current.indexOfFirst { it.id == id }
-        if (from < 0 || toIndex !in current.indices || from == toIndex) return
-        val item = current.removeAt(from)
-        current.add(toIndex, item)
-        tiles.value = current.mapIndexed { index, tile -> tile.copy(order = index) }
+        val current = tiles.value
+        val tile = current.find { it.id == id } ?: return
+        val pageTiles = current.filter { it.pageId == tile.pageId }.sortedBy { it.order }.toMutableList()
+        val from = pageTiles.indexOfFirst { it.id == id }
+        if (from < 0 || toIndex !in pageTiles.indices || from == toIndex) return
+        pageTiles.add(toIndex, pageTiles.removeAt(from))
+        val reordered = pageTiles.mapIndexed { index, item -> item.copy(order = index) }.associateBy { it.id }
+        tiles.value = current.map { reordered[it.id] ?: it }
     }
 
     fun persistTiles() {
@@ -568,6 +787,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun setTiles(next: List<Tile>) {
         tiles.value = next
+        reconcilePages()
         viewModelScope.launch { store.save(next) }
     }
 

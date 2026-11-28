@@ -91,6 +91,8 @@ fun TileShell(
     onDragStart: () -> Unit = {},
     onDragDelta: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    onDragLocate: (Offset) -> Unit = {},
+    gestures: Boolean = true,
     insetContent: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.(Color) -> Unit
@@ -118,6 +120,7 @@ fun TileShell(
     val dragStartState = rememberUpdatedState(onDragStart)
     val dragDeltaState = rememberUpdatedState(onDragDelta)
     val dragEndState = rememberUpdatedState(onDragEnd)
+    val dragLocateState = rememberUpdatedState(onDragLocate)
     val resizeState = rememberUpdatedState(onResize)
     val tileSize = rememberUpdatedState(size)
     val originInWindow = remember { mutableStateOf(Offset.Zero) }
@@ -125,7 +128,7 @@ fun TileShell(
     val view = LocalView.current
     val excludePx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
     val gridColumns = gridColumnsFor(LocalMidColumns.current)
-    val excludeBack = isEditMode
+    val excludeBack = isEditMode && gestures
 
     Box(
         modifier = modifier
@@ -156,20 +159,27 @@ fun TileShell(
                     true
                 }
             }
-            .tileGesture(
-                gate = gate,
-                view = view,
-                editing = editing,
-                pressed = pressedState,
-                onTap = tapState,
-                onLongPress = longPressState,
-                onDragStart = dragStartState,
-                onDragDelta = dragDeltaState,
-                onDragEnd = dragEndState,
-                onResize = resizeState,
-                tileSize = tileSize,
-                gridColumns = gridColumns,
-                originInWindow = originInWindow
+            .then(
+                if (gestures) {
+                    Modifier.tileGesture(
+                        gate = gate,
+                        view = view,
+                        editing = editing,
+                        pressed = pressedState,
+                        onTap = tapState,
+                        onLongPress = longPressState,
+                        onDragStart = dragStartState,
+                        onDragDelta = dragDeltaState,
+                        onDragEnd = dragEndState,
+                        onDragLocate = dragLocateState,
+                        onResize = resizeState,
+                        tileSize = tileSize,
+                        gridColumns = gridColumns,
+                        originInWindow = originInWindow
+                    )
+                } else {
+                    Modifier
+                }
             )
     ) {
         Box(
@@ -249,6 +259,7 @@ private fun Modifier.tileGesture(
     onDragStart: State<() -> Unit>,
     onDragDelta: State<(Offset) -> Unit>,
     onDragEnd: State<() -> Unit>,
+    onDragLocate: State<(Offset) -> Unit>,
     onResize: State<(TileSize) -> Unit>,
     tileSize: State<TileSize>,
     gridColumns: Int,
@@ -310,13 +321,21 @@ private fun Modifier.tileGesture(
 
         pressed.value = true
         var dragging = false
+        var released = false
+        val grab = down.position
+        var local = down.position
+        fun publish() {
+            onDragLocate.value(originInWindow.value + local - grab)
+        }
         fun claim(initial: Offset, enterEdit: Boolean) {
             dragging = true
             gate.dragClaimed = true
+            gate.pagingBlocked = true
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             if (enterEdit) onLongPress.value()
             onDragStart.value()
             if (initial != Offset.Zero) onDragDelta.value(initial)
+            publish()
         }
         try {
             if (inEdit) {
@@ -327,12 +346,14 @@ private fun Modifier.tileGesture(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         change.consume()
+                        released = true
                         if (!dragging) onTap.value()
                         break
                     }
                     val delta = change.position - change.previousPosition
                     change.consume()
                     total += delta
+                    local = change.position
                     if (!dragging && (abs(total.x) > slop || abs(total.y) > slop)) {
                         claim(total, enterEdit = false)
                     } else if (dragging && delta != Offset.Zero) {
@@ -353,6 +374,7 @@ private fun Modifier.tileGesture(
                                 return@withTimeout
                             }
                             total += change.position - change.previousPosition
+                            local = change.position
                             if (abs(total.x) > slop || abs(total.y) > slop) return@withTimeout
                         }
                     }
@@ -366,9 +388,11 @@ private fun Modifier.tileGesture(
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             change.consume()
+                            released = true
                             break
                         }
                         change.consume()
+                        local = change.position
                         val delta = change.position - change.previousPosition
                         if (delta != Offset.Zero) onDragDelta.value(delta)
                     }
@@ -376,9 +400,13 @@ private fun Modifier.tileGesture(
             }
         } finally {
             pressed.value = false
-            if (dragging) {
+            if (dragging && released) {
                 gate.dragClaimed = false
                 onDragEnd.value()
+            } else if (dragging) {
+                // The page scrolled or slid under the finger and clipped this node.
+                // A screen-level watcher keeps the drag until the finger lifts.
+                gate.dragClaimed = false
             }
         }
     }
