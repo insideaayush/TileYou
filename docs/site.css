@@ -450,16 +450,26 @@ h2 {
   max-width: 100%;
 }
 
-.sha-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.sha-label {
+  margin: 0 0 6px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
 }
 
-.sha-head button {
+.sha-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.sha-row button {
+  flex: 0 0 auto;
   border: 0;
   padding: 6px 0;
   background: none;
@@ -469,17 +479,14 @@ h2 {
 }
 
 .sha {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  margin-top: 6px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--surface);
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
+  line-height: 1.45;
+  white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-all;
 }
@@ -558,9 +565,13 @@ a:focus-visible, button:focus-visible, .carousel:focus-visible {
 
   .hero-download {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     height: 48px;
     padding: 0 22px;
+    border-radius: 24px;
     font-size: 16px;
+    line-height: 1;
   }
 
   .hero-note {
@@ -598,7 +609,15 @@ a:focus-visible, button:focus-visible, .carousel:focus-visible {
 
   .see { margin-top: 48px; }
 
-  .carousel { --slide-w: min(26vw, 300px); }
+  .carousel {
+    --slide-w: min(26vw, 300px);
+    --gutter: calc((100% - min(1080px, 100% - 64px)) / 2 + 16px);
+    padding-left: var(--gutter);
+    padding-right: calc(100% - var(--slide-w) - var(--gutter));
+    scroll-padding-left: var(--gutter);
+  }
+
+  .slide { scroll-snap-align: start; }
 
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 

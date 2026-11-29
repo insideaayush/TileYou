@@ -63,11 +63,18 @@
   var carousel = document.getElementById("carousel");
   var slides = carousel.querySelectorAll(".slide");
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var wide = window.matchMedia("(min-width: 880px)");
 
   function layoutSlides() {
     var mid = carousel.scrollLeft + carousel.clientWidth / 2;
     for (var i = 0; i < slides.length; i++) {
       var slide = slides[i];
+      if (wide.matches) {
+        slide.style.transform = "none";
+        slide.style.opacity = "1";
+        slide.style.zIndex = "1";
+        continue;
+      }
       var center = slide.offsetLeft + slide.offsetWidth / 2;
       var dist = Math.abs(center - mid) / slide.offsetWidth;
       var scale = Math.max(0.94, 1 - dist * 0.06);
@@ -98,6 +105,7 @@
     });
   });
 
+  wide.addEventListener("change", layoutSlides);
   window.addEventListener("resize", layoutSlides);
   layoutSlides();
 })();
