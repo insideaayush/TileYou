@@ -1,16 +1,52 @@
-# TileYou
+<p align="center">
+  <img src="branding/playstore/tileyou-playstore-512.png" width="120" alt="TileYou icon">
+</p>
 
-TileYou is an Android home screen. Apps sit on tiles you can resize, and a few of those tiles can show what is happening right now: missed calls, unread messages, the next event, a photo, or the music that is playing.
+<h1 align="center">TileYou</h1>
 
-It runs on Android 12 and newer. There is no account and no TileYou server. Optional access to calls, messages, calendar, photos, and notifications stays on the device and can be turned off in TileYou settings.
+<p align="center">
+  An Android home screen of resizable tiles, with live tiles for calls, messages, calendar, photos, and music.
+</p>
 
-## Install
+<p align="center">
+  <a href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk"><img src="https://img.shields.io/badge/Download-APK%200.1.0-3B6939?style=for-the-badge" alt="Download the TileYou 0.1.0 APK"></a>
+</p>
 
-Download [TileYou 0.1.0](https://github.com/insideaayush/TileYou/releases/tag/v0.1.0). The apk is the sideload build. The aab is the App Bundle for Play. `release/TileYou-0.1.0.sha256` is the checksum for those files. The binaries themselves are not stored in git. See [RELEASING.md](RELEASING.md) to build them again.
+<p align="center">
+  Android 12 and newer
+  &nbsp;·&nbsp;
+  <a href="https://github.com/insideaayush/TileYou/releases/tag/v0.1.0">Release</a>
+  &nbsp;·&nbsp;
+  <a href="release/TileYou-0.1.0.sha256">SHA-256</a>
+  &nbsp;·&nbsp;
+  <a href="PRIVACY.md">Privacy</a>
+</p>
+
+There is no account and no TileYou server. Optional access to calls, messages, calendar, photos, and notifications stays on the device and can be turned off in TileYou settings.
+
+## See it
+
+<p align="center">
+  <img src="branding/playstore/listing/01-home.png" width="240" alt="What's happening, in tiles. Make the ones that matter bigger.">
+  <img src="branding/playstore/listing/02-all-apps.png" width="240" alt="Type it, don't hunt. Search your apps, or jump by letter.">
+  <img src="branding/playstore/listing/03-appearance.png" width="240" alt="It still looks like your phone. System colors, your shape, a little frost.">
+</p>
+
+<p align="center">
+  <img src="branding/playstore/listing/04-actions.png" width="240" alt="Open the action, not the app. Pin a shortcut as its own tile.">
+  <img src="branding/playstore/listing/05-screens.png" width="240" alt="Move a whole screen. Add one, hide one, or drag them into order.">
+  <img src="branding/playstore/listing/06-settings.png" width="240" alt="You choose what it can see. Calls, messages, calendar, photos, notifications.">
+</p>
+
+## Install on a phone
+
+1. Download [TileYou 0.1.0](https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk).
+2. Open the apk and allow your browser or files app to install it.
+3. Open TileYou and set it as the home app. You can do that from its settings screen, or from the system home-app picker.
+
+The [release](https://github.com/insideaayush/TileYou/releases/tag/v0.1.0) also has the App Bundle for Play. `release/TileYou-0.1.0.sha256` is the checksum. The apk and aab are not stored in git. See [RELEASING.md](RELEASING.md) to build them again.
 
 Installing the release build over a debug install requires uninstalling the debug app first, because the two are signed with different keys. Uninstalling removes the home layout stored in the app.
-
-Set TileYou as the home app from its settings screen, or from the system home-app picker.
 
 ## Build
 
@@ -55,7 +91,7 @@ Turning a switch off stops TileYou from using that access. It does not revoke th
 ## Project layout
 
 - `app/` — the launcher
-- `branding/` — icon sources and the Play listing image
+- `branding/` — icon sources, the Play listing image, and the screenshots above
 - `.github/` — issue forms and the pull request template
 - `CONTRIBUTING.md` — how to report a bug or send a change
 - `PRIVACY.md` — what stays on the device

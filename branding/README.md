@@ -2,7 +2,7 @@
 
 The launcher icon is a T made from a 3 × 3 grid of flat tiles. The center tile is the accent: “you”.
 
-The installed app icon is the light sage palette. Source vectors live in `svg/`. `playstore/tileyou-playstore-512.png` is the 512 × 512 listing image. `icon.svg` is the small mark for docs and the web.
+The installed app icon is the light sage palette. Source vectors live in `svg/`. `playstore/tileyou-playstore-512.png` is the 512 × 512 listing image. `playstore/listing/` holds the phone frames used on the repository home page. `icon.svg` is the small mark for docs and the web.
 
 Android resources generated from this kit are already in `app/src/main/res`. The adaptive icon uses a vector foreground, the sage background color `#3B6939`, and a monochrome layer for themed icons.
 
