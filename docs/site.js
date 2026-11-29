@@ -23,13 +23,14 @@
   paintClock();
   setInterval(paintClock, 1000);
 
-  var openButton = document.getElementById("open-download");
   var dialog = document.getElementById("download-dialog");
+  document.querySelectorAll("[data-open-download]").forEach(function (button) {
+    button.addEventListener("click", function () { dialog.showModal(); });
+  });
   var closeButton = document.getElementById("close-download");
   var copyButton = document.getElementById("copy-sha");
   var sha = document.getElementById("sha");
 
-  openButton.addEventListener("click", function () { dialog.showModal(); });
   closeButton.addEventListener("click", function () { dialog.close(); });
   dialog.addEventListener("click", function (event) {
     var rect = dialog.getBoundingClientRect();

@@ -10,18 +10,25 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <div class="wrap">
-    <header class="top">
+  <header class="top wrap">
+    <div class="brand">
       <img class="logo" src="media/icon.png" alt="TileYou">
-      <div class="when-block">
-        <p class="big-time" id="clock-time">00:00</p>
-        <p class="big-date" id="clock-when">today</p>
-      </div>
-      <button type="button" class="download" id="open-download" aria-haspopup="dialog">Download</button>
-    </header>
+      <span class="word" aria-hidden="true">TileYou</span>
+    </div>
+    <div class="when-block">
+      <p class="big-time" id="clock-time">00:00</p>
+      <p class="big-date" id="clock-when">today</p>
+    </div>
+    <button type="button" class="download" data-open-download aria-haspopup="dialog">Download</button>
+  </header>
 
-    <p class="lede">A home screen of tiles, for what is happening now.</p>
-
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <h1>A home screen of tiles, for what is happening now.</h1>
+      <p class="hero-support">Resize a tile. Pin a shortcut. Calls, messages, calendar, photos, and music show up on the home screen.</p>
+      <button type="button" class="download hero-download" data-open-download aria-haspopup="dialog">Download</button>
+      <p class="hero-note">Android 12 and later. Free, no account.</p>
+    </div>
     <div class="tile-frame">
     <div class="tiles">
       <article class="tile clock span2">
@@ -75,7 +82,26 @@
       </article>
     </div>
     </div>
-  </div>
+  </section>
+
+  <section class="points wrap" aria-label="What it does">
+    <article class="point">
+      <h2>Live tiles</h2>
+      <p>Calls, messages, calendar, photos, and music, on the tile itself.</p>
+    </article>
+    <article class="point">
+      <h2>Type it</h2>
+      <p>Search the apps on your phone, or jump straight to a letter.</p>
+    </article>
+    <article class="point">
+      <h2>Several screens</h2>
+      <p>Add one, hide one, or drag a whole screen into order.</p>
+    </article>
+    <article class="point">
+      <h2>On your phone</h2>
+      <p>Nothing is collected. You choose what each tile can see.</p>
+    </article>
+  </section>
 
   <section class="see" id="see">
     <div class="wrap">

@@ -117,12 +117,19 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block; }
 
 .download:active { filter: brightness(0.94); }
 
-.lede {
+.brand { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+
+.word { display: none; }
+
+.hero-copy h1 {
   margin: 18px 0 16px;
-  max-width: 28ch;
+  max-width: 22ch;
   font-size: 20px;
+  font-weight: 400;
   line-height: 1.35;
 }
+
+.hero-support, .hero-download, .hero-note, .points { display: none; }
 
 .tile-frame { container-type: inline-size; }
 
@@ -496,4 +503,93 @@ a:focus-visible, button:focus-visible, .carousel:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .carousel { scroll-behavior: auto; }
+}
+
+@media (min-width: 880px) {
+  .wrap { width: min(1080px, calc(100% - 64px)); }
+
+  .top { padding-top: 22px; gap: 20px; }
+
+  .word {
+    display: block;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .when-block { margin-left: auto; flex: 0 0 auto; text-align: right; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(440px, 44%);
+    gap: 56px;
+    align-items: center;
+    padding-top: 36px;
+    padding-bottom: 12px;
+  }
+
+  .hero-copy h1 {
+    margin: 0 0 16px;
+    max-width: 14ch;
+    font-size: 56px;
+    font-weight: 400;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
+
+  .hero-support {
+    display: block;
+    margin: 0 0 22px;
+    max-width: 38ch;
+    font-size: 18px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .hero-download {
+    display: inline-flex;
+    height: 48px;
+    padding: 0 22px;
+    font-size: 16px;
+  }
+
+  .hero-note {
+    display: block;
+    margin: 12px 0 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .points {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 36px;
+  }
+
+  .point {
+    min-height: 148px;
+    padding: 18px 18px 16px;
+    border-radius: 24px;
+    background: rgba(246, 249, 240, 0.72);
+  }
+
+  .point h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+  }
+
+  .point p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .see { margin-top: 48px; }
+
+  .carousel { --slide-w: min(26vw, 300px); }
+
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .get { margin-top: 20px; }
 }
