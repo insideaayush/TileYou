@@ -16,52 +16,39 @@
         <p class="big-time" id="clock-time">00:00</p>
         <p class="big-date" id="clock-when">today</p>
       </div>
-      <div class="rounds">
-        <a class="round" href="#see" aria-label="See the screens">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-        </a>
-        <a class="round" href="#get" aria-label="Get the app">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-        </a>
-      </div>
+      <a class="download" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">Download</a>
     </header>
 
     <p class="lede">A home screen of tiles, for what is happening now.</p>
 
     <div class="tiles">
-      <a class="tile wide sage" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">
-        <span class="eyebrow">Android 12+</span>
-        <span class="tile-title">Download</span>
-        <span class="tile-name">0.1.0 apk</span>
-      </a>
-
-      <div class="tile large cream clock" aria-label="Clock">
+      <div class="tile large cream clock">
         <span class="face">
           <span class="time" id="tile-time">00:00</span>
           <span class="when" id="tile-when">today</span>
         </span>
-        <span class="tile-name">Clock</span>
+        <span class="tile-name">Round</span>
       </div>
 
-      <div class="tile amber live" aria-live="polite">
-        <span class="eyebrow">Live</span>
+      <div class="tile wide amber live" aria-live="polite">
         <span class="tile-title" id="live-line">Missed calls</span>
-        <span class="tile-name">Tiles</span>
+        <span class="tile-name">Live</span>
       </div>
 
-      <a class="tile icon" href="https://github.com/insideaayush/TileYou" aria-label="TileYou on GitHub">
-        <img src="media/icon.png" alt="">
-      </a>
+      <div class="tile soft mint">
+        <span class="tile-title">Calendar</span>
+        <span class="tile-name">Soft</span>
+      </div>
 
-      <a class="tile wide ink" href="https://github.com/insideaayush/TileYou">
-        <span class="tile-title">Source</span>
-        <span class="tile-name">GitHub</span>
-      </a>
+      <div class="tile square sage">
+        <span class="tile-title">Music</span>
+        <span class="tile-name">Square</span>
+      </div>
 
-      <a class="tile wide moss" href="https://github.com/insideaayush/TileYou/blob/main/PRIVACY.md">
-        <span class="tile-title">On device</span>
-        <span class="tile-name">Privacy</span>
-      </a>
+      <div class="tile full frost">
+        <span class="tile-title">Photos</span>
+        <span class="tile-name">Frost</span>
+      </div>
     </div>
 
     <section id="see">
@@ -83,23 +70,22 @@
         <li><span>2</span>Open it and allow the install.</li>
         <li><span>3</span>Set TileYou as the home app.</li>
       </ol>
-      <p class="fine">
-        <a href="https://github.com/insideaayush/TileYou/releases/tag/v0.1.0">Release</a>
-        <a href="https://github.com/insideaayush/TileYou/blob/main/release/TileYou-0.1.0.sha256">SHA-256</a>
+      <footer class="fine">
+        <a href="https://github.com/insideaayush/TileYou">Source</a>
         <a href="https://github.com/insideaayush/TileYou/blob/main/PRIVACY.md">Privacy</a>
         <span>Apache 2.0</span>
-      </p>
+      </footer>
     </section>
   </div>
 
-  <div class="dock">
-    <a class="pill" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <span>Get the apk</span>
-    </a>
-    <a class="go" href="#see" aria-label="See the screens">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
-    </a>
+  <div class="dock" aria-hidden="true">
+    <div class="pill">
+      <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <span>Search apps</span>
+    </div>
+    <div class="go">
+      <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+    </div>
   </div>
 
   <script src="site.js"></script>
