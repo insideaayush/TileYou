@@ -15,6 +15,8 @@
 <p align="center">
   Android 12 and newer
   &nbsp;·&nbsp;
+  <a href="https://insideaayush.github.io/TileYou/">Site</a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/insideaayush/TileYou/releases/tag/v0.1.0">Release</a>
   &nbsp;·&nbsp;
   <a href="release/TileYou-0.1.0.sha256">SHA-256</a>

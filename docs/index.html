@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="TileYou is an Android home screen of resizable tiles, with live tiles for calls, messages, calendar, photos, and music.">
+  <title>TileYou</title>
+  <link rel="icon" href="media/icon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <nav class="pivot" aria-label="Sections">
+    <a href="#start" class="on">start</a>
+    <a href="#see">see</a>
+    <a href="#get">get</a>
+    <time id="status-time" datetime="">00:00</time>
+  </nav>
+
+  <main class="panorama" id="panorama">
+    <section class="panel" id="start">
+      <h1>tileyou</h1>
+      <div class="tiles">
+        <a class="tile wide sage" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">
+          <span class="eyebrow">android 12+</span>
+          <span class="tile-title">download</span>
+          <span class="tile-name">0.1.0 apk</span>
+        </a>
+
+        <div class="tile large cream clock" aria-label="Clock">
+          <span class="face">
+            <span class="time" id="clock-time">00:00</span>
+            <span class="when" id="clock-when">today</span>
+          </span>
+          <span class="tile-name">clock</span>
+        </div>
+
+        <div class="tile amber live" aria-live="polite">
+          <span class="eyebrow">live</span>
+          <span class="tile-title" id="live-line">missed calls</span>
+          <span class="tile-name">tiles</span>
+        </div>
+
+        <a class="tile icon" href="https://github.com/insideaayush/TileYou" aria-label="TileYou on GitHub">
+          <img src="media/icon.png" alt="">
+        </a>
+
+        <a class="tile wide ink" href="https://github.com/insideaayush/TileYou">
+          <span class="tile-title">source</span>
+          <span class="tile-name">github</span>
+        </a>
+
+        <a class="tile wide moss" href="https://github.com/insideaayush/TileYou/blob/main/PRIVACY.md">
+          <span class="tile-title">on device</span>
+          <span class="tile-name">privacy</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="panel wide-panel" id="see">
+      <h1>see it</h1>
+      <div class="shots">
+        <img src="media/01-home.png" alt="What's happening, in tiles. Make the ones that matter bigger.">
+        <img src="media/02-all-apps.png" alt="Type it, don't hunt. Search your apps, or jump by letter.">
+        <img src="media/03-appearance.png" alt="It still looks like your phone. System colors, your shape, a little frost.">
+        <img src="media/04-actions.png" alt="Open the action, not the app. Pin a shortcut as its own tile.">
+        <img src="media/05-screens.png" alt="Move a whole screen. Add one, hide one, or drag them into order.">
+        <img src="media/06-settings.png" alt="You choose what it can see.">
+      </div>
+    </section>
+
+    <section class="panel last" id="get">
+      <h1>get it</h1>
+      <div class="steps">
+        <div class="step">
+          <span class="num">01</span>
+          <p>Download the apk.</p>
+        </div>
+        <div class="step">
+          <span class="num">02</span>
+          <p>Open it and allow the install.</p>
+        </div>
+        <div class="step">
+          <span class="num">03</span>
+          <p>Set TileYou as the home app.</p>
+        </div>
+        <a class="tile hero sage" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">
+          <span class="eyebrow">free · no account</span>
+          <span class="tile-title">get tileyou</span>
+          <span class="tile-name">apk 0.1.0</span>
+        </a>
+      </div>
+      <p class="fine">
+        <a href="https://github.com/insideaayush/TileYou/releases/tag/v0.1.0">release</a>
+        <a href="https://github.com/insideaayush/TileYou/blob/main/release/TileYou-0.1.0.sha256">sha-256</a>
+        <a href="https://github.com/insideaayush/TileYou/blob/main/PRIVACY.md">privacy</a>
+        <span>apache 2.0</span>
+      </p>
+    </section>
+  </main>
+  <script src="site.js"></script>
+</body>
+</html>
