@@ -182,8 +182,8 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block; }
 }
 
 .repo {
-  display: inline-block;
-  margin-top: 12px;
+  display: block;
+  margin: 12px 0 24px;
   color: var(--sage);
   font-size: 14px;
   font-weight: 500;
@@ -637,6 +637,8 @@ a:focus-visible, button:focus-visible, .carousel:focus-visible {
   }
 
   .gh-star-icon { width: 20px; height: 20px; }
+
+  .repo { margin: 14px 0 0; }
 
   .hero-note {
     display: block;
