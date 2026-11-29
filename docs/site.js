@@ -2,7 +2,8 @@
   var clockTime = document.getElementById("clock-time");
   var clockWhen = document.getElementById("clock-when");
   var tileTime = document.getElementById("tile-time");
-  var tileWhen = document.getElementById("tile-when");
+  var calWeek = document.getElementById("cal-week");
+  var calDay = document.getElementById("cal-day");
 
   function pad(n) { return n < 10 ? "0" + n : String(n); }
 
@@ -15,7 +16,8 @@
     clockTime.textContent = time;
     tileTime.textContent = time;
     clockWhen.innerHTML = when;
-    tileWhen.innerHTML = when;
+    calWeek.textContent = now.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase();
+    calDay.textContent = String(now.getDate());
   }
 
   paintClock();
@@ -67,9 +69,9 @@
       var slide = slides[i];
       var center = slide.offsetLeft + slide.offsetWidth / 2;
       var dist = Math.abs(center - mid) / slide.offsetWidth;
-      var scale = Math.max(0.74, 1.08 - dist * 0.3);
+      var scale = Math.max(0.94, 1 - dist * 0.06);
       slide.style.transform = "scale(" + scale.toFixed(3) + ")";
-      slide.style.opacity = reduce ? "1" : String(Math.max(0.78, 1 - dist * 0.2));
+      slide.style.opacity = reduce ? "1" : String(Math.max(0.96, 1 - dist * 0.04));
       slide.style.zIndex = String(100 - Math.round(dist * 10));
     }
   }
@@ -88,7 +90,7 @@
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
     var slide = slides[0];
-    var amount = slide.offsetWidth + 22;
+    var amount = slide.offsetWidth + 10;
     carousel.scrollBy({
       left: event.key === "ArrowRight" ? amount : -amount,
       behavior: reduce ? "auto" : "smooth"

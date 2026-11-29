@@ -22,50 +22,58 @@
 
     <p class="lede">A home screen of tiles, for what is happening now.</p>
 
-    <div class="stage">
-      <div class="wash" aria-hidden="true"></div>
-      <div class="tiles">
-        <article class="tile clock span2">
-          <p class="time" id="tile-time">00:00</p>
-          <p class="when" id="tile-when">today</p>
-        </article>
+    <div class="tile-frame">
+    <div class="tiles">
+      <article class="tile clock span2">
+        <p class="time" id="tile-time">00:00</p>
+        <p class="label">Clock</p>
+      </article>
 
-        <article class="tile photo span2">
-          <img src="media/photo.jpg" alt="A sunlit meadow path">
-          <span class="scrim"></span>
-          <span class="tile-name">Photos</span>
-        </article>
+      <article class="tile photo span2">
+        <img src="media/photo.jpg" alt="A sunlit meadow path">
+      </article>
 
-        <article class="tile music wide">
-          <img src="media/album.jpg" alt="Album cover, a lantern on a dark hillside">
-          <div class="meta">
-            <p class="kicker">Now playing</p>
-            <p class="tile-title">Paper Lanterns</p>
-            <p class="tile-name">North Room</p>
+      <article class="tile music span2">
+        <img src="media/album.jpg" alt="Album cover, a lantern on a dark hillside">
+        <div class="music-bar">
+          <div class="music-copy">
+            <p class="song">Paper Lanterns</p>
+            <p class="artist">North Room</p>
           </div>
-        </article>
+          <span class="play" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </span>
+        </div>
+      </article>
 
-        <article class="tile calls span2">
+      <article class="tile calls span2">
+        <div class="stack">
           <p class="count">2</p>
-          <p class="tile-name">Missed calls</p>
-        </article>
+          <p class="sub">missed</p>
+        </div>
+      </article>
 
-        <article class="tile calendar soft span2">
-          <p class="kicker">Today</p>
-          <p class="tile-title">12:30</p>
-          <p class="tile-name">Lunch</p>
-        </article>
+      <article class="tile calendar wide">
+        <div class="cal">
+          <div>
+            <p class="sub" id="cal-week">sun</p>
+            <p class="day" id="cal-day">29</p>
+          </div>
+          <div class="cal-event">
+            <p class="event">Lunch</p>
+            <p class="sub">12:30</p>
+          </div>
+        </div>
+      </article>
 
-        <article class="tile messages frost span2">
-          <p class="count">2</p>
-          <p class="tile-name">Messages</p>
-        </article>
-
-        <article class="tile app square span2">
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.8 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.2L15 4H9zm3 13a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>
-          <p class="tile-name">Camera</p>
-        </article>
-      </div>
+      <article class="tile messages strip">
+        <p class="count">2</p>
+        <div>
+          <p class="from">Sam</p>
+          <p class="sub">On my way</p>
+        </div>
+      </article>
+    </div>
     </div>
   </div>
 
