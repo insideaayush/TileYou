@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#d7e8cd">
   <meta name="description" content="TileYou is an Android home screen of resizable tiles, with live tiles for calls, messages, calendar, photos, and music.">
   <title>TileYou</title>
@@ -10,60 +10,93 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <div class="home">
+  <div class="wrap">
     <header class="top">
+      <img class="logo" src="media/icon.png" alt="TileYou">
       <div class="when-block">
         <p class="big-time" id="clock-time">00:00</p>
         <p class="big-date" id="clock-when">today</p>
       </div>
-      <a class="download" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">Download</a>
+      <button type="button" class="download" id="open-download" aria-haspopup="dialog">Download</button>
     </header>
 
     <p class="lede">A home screen of tiles, for what is happening now.</p>
 
-    <div class="tiles">
-      <div class="tile large cream clock">
-        <span class="face">
-          <span class="time" id="tile-time">00:00</span>
-          <span class="when" id="tile-when">today</span>
-        </span>
-        <span class="tile-name">Round</span>
-      </div>
+    <div class="stage">
+      <div class="wash" aria-hidden="true"></div>
+      <div class="tiles">
+        <article class="tile clock span2">
+          <p class="time" id="tile-time">00:00</p>
+          <p class="when" id="tile-when">today</p>
+        </article>
 
-      <div class="tile wide amber live" aria-live="polite">
-        <span class="tile-title" id="live-line">Missed calls</span>
-        <span class="tile-name">Live</span>
-      </div>
+        <article class="tile photo span2">
+          <img src="media/photo.jpg" alt="A sunlit meadow path">
+          <span class="scrim"></span>
+          <span class="tile-name">Photos</span>
+        </article>
 
-      <div class="tile soft mint">
-        <span class="tile-title">Calendar</span>
-        <span class="tile-name">Soft</span>
-      </div>
+        <article class="tile music wide">
+          <img src="media/album.jpg" alt="Album cover, a lantern on a dark hillside">
+          <div class="meta">
+            <p class="kicker">Now playing</p>
+            <p class="tile-title">Paper Lanterns</p>
+            <p class="tile-name">North Room</p>
+          </div>
+        </article>
 
-      <div class="tile square sage">
-        <span class="tile-title">Music</span>
-        <span class="tile-name">Square</span>
-      </div>
+        <article class="tile calls span2">
+          <p class="count">2</p>
+          <p class="tile-name">Missed calls</p>
+        </article>
 
-      <div class="tile full frost">
-        <span class="tile-title">Photos</span>
-        <span class="tile-name">Frost</span>
+        <article class="tile calendar soft span2">
+          <p class="kicker">Today</p>
+          <p class="tile-title">12:30</p>
+          <p class="tile-name">Lunch</p>
+        </article>
+
+        <article class="tile messages frost span2">
+          <p class="count">2</p>
+          <p class="tile-name">Messages</p>
+        </article>
+
+        <article class="tile app square span2">
+          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.8 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.2L15 4H9zm3 13a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>
+          <p class="tile-name">Camera</p>
+        </article>
       </div>
     </div>
+  </div>
 
-    <section id="see">
+  <section class="see" id="see">
+    <div class="wrap">
       <h2>See it</h2>
-      <div class="shots">
+    </div>
+    <div class="carousel" id="carousel" tabindex="0" aria-label="Screenshots">
+      <figure class="slide">
         <img src="media/01-home.png" alt="What's happening, in tiles. Make the ones that matter bigger.">
+      </figure>
+      <figure class="slide">
         <img src="media/02-all-apps.png" alt="Type it, don't hunt. Search your apps, or jump by letter.">
+      </figure>
+      <figure class="slide">
         <img src="media/03-appearance.png" alt="It still looks like your phone. System colors, your shape, a little frost.">
+      </figure>
+      <figure class="slide">
         <img src="media/04-actions.png" alt="Open the action, not the app. Pin a shortcut as its own tile.">
+      </figure>
+      <figure class="slide">
         <img src="media/05-screens.png" alt="Move a whole screen. Add one, hide one, or drag them into order.">
+      </figure>
+      <figure class="slide">
         <img src="media/06-settings.png" alt="You choose what it can see.">
-      </div>
-    </section>
+      </figure>
+    </div>
+  </section>
 
-    <section id="get">
+  <div class="wrap">
+    <section class="get" id="get">
       <h2>Get it</h2>
       <ol class="steps">
         <li><span>1</span>Download the apk.</li>
@@ -78,15 +111,22 @@
     </section>
   </div>
 
-  <div class="dock" aria-hidden="true">
-    <div class="pill">
-      <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <span>Search apps</span>
+  <dialog class="sheet" id="download-dialog" aria-labelledby="download-title">
+    <button type="button" class="close" id="close-download" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.7 2.88 18.3 9.17 12 2.88 5.71 4.29 4.3l6.3 6.29 6.29-6.3z"/></svg>
+    </button>
+    <img class="sheet-logo" src="media/icon.png" alt="">
+    <h2 id="download-title">TileYou 0.1.0</h2>
+    <p class="sheet-note">Android 12 and later</p>
+    <a class="apk" href="https://github.com/insideaayush/TileYou/releases/download/v0.1.0/TileYou-0.1.0.apk">Download apk</a>
+    <div class="sha-block">
+      <div class="sha-head">
+        <span>SHA-256</span>
+        <button type="button" id="copy-sha">Copy</button>
+      </div>
+      <code id="sha">23c30513fd009cee5b10fa8b716ccaa38b7008296592443ff53b8f974324bbe2</code>
     </div>
-    <div class="go">
-      <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
-    </div>
-  </div>
+  </dialog>
 
   <script src="site.js"></script>
 </body>
