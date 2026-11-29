@@ -108,4 +108,15 @@
   wide.addEventListener("change", layoutSlides);
   window.addEventListener("resize", layoutSlides);
   layoutSlides();
+
+  var starCount = document.getElementById("star-count");
+  fetch("https://api.github.com/repos/insideaayush/TileYou", {
+    headers: { Accept: "application/vnd.github+json" }
+  }).then(function (response) {
+    return response.ok ? response.json() : null;
+  }).then(function (data) {
+    if (!data || typeof data.stargazers_count !== "number") return;
+    starCount.textContent = String(data.stargazers_count);
+    starCount.hidden = false;
+  }).catch(function () {});
 })();
