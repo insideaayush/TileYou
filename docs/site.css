@@ -138,9 +138,41 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block; }
   gap: 10px;
 }
 
+.play-store {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #d7ddd8;
+  color: #2c332f;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: not-allowed;
+}
+
+.play-store-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  fill: currentColor;
+  flex: 0 0 auto;
+}
+
+.play-store-soon {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .gh-star {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   height: 40px;
   padding: 0 16px;
   border-radius: 20px;
@@ -646,12 +678,17 @@ a:focus-visible, button:focus-visible, .carousel:focus-visible {
   }
 
   .hero-download,
-  .gh-star {
+  .gh-star,
+  .play-store {
     height: 48px;
     padding: 0 22px;
     border-radius: 24px;
     font-size: 16px;
   }
+
+  .play-store-icon { width: 18px; height: 18px; }
+
+  .play-store-soon { font-size: 13px; }
 
   .hero-download {
     display: inline-flex;
