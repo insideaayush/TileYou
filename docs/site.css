@@ -452,6 +452,30 @@ h2 {
 
 .fine a { color: var(--sage); }
 
+.policy { padding-top: 28px; max-width: 640px; }
+
+.policy .brand { display: inline-flex; }
+
+.policy-name {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.policy h1 {
+  margin: 28px 0 8px;
+  font-size: 40px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+.policy-which { margin-top: 0; color: var(--muted); }
+
+.policy-pkg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
+
+.policy p, .policy li { font-size: 16px; line-height: 1.5; }
+
+.policy a { color: var(--sage); }
+
 .sheet {
   width: min(400px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);

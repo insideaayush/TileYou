@@ -1,8 +1,8 @@
 # Privacy
 
-TileYou does not have an account, analytics, or a server. Nothing in the app is uploaded by TileYou.
+This policy covers TileYou installed from GitHub.
 
-The Play Store build does not request the call log, SMS, or the photo library. A photos tile shows a picture you pick. Message and music tiles use the notification listener. A calls tile opens the phone app. The build installed from GitHub can also read the call log, SMS, and photos you allow, while those switches are on.
+TileYou does not have an account, analytics, or a server. Nothing in the app is uploaded by TileYou.
 
 The home layout, appearance choices, and an imported wallpaper are stored in the app's private files on the device.
 
@@ -19,3 +19,5 @@ Turning a switch off makes TileYou stop reading that source. The system permissi
 TileYou launches other apps when you tap a tile or open system settings. Those apps have their own privacy practices.
 
 Uninstalling TileYou removes its private storage, including the imported wallpaper and the home layout.
+
+The Play Store app is covered separately: <https://insideaayush.github.io/TileYou/play/privacy.html>

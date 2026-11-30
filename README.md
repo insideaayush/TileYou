@@ -90,7 +90,7 @@ TileYou asks only for what a live tile needs, and each one has its own switch.
 
 Turning a switch off stops TileYou from using that access. It does not revoke the system grant, so turning it back on does not have to ask again.
 
-The Play Store build keeps calendar, the notification listener, and wallpaper. Call log, SMS, and photo-library access are only in the sideload build. On Play, a photos tile is a picture you pick.
+The Play Store build keeps calendar, the notification listener, and wallpaper. Call log, SMS, and photo-library access are only in the sideload build. On Play, a photos tile is a picture you pick. Its privacy policy is [separate](https://insideaayush.github.io/TileYou/play/privacy.html).
 
 ## Project layout
 
