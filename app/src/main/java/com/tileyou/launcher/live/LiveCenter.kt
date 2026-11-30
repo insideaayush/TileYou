@@ -23,6 +23,7 @@ import android.service.notification.NotificationListenerService
 import android.util.Size
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.tileyou.launcher.BuildConfig
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.time.Instant
@@ -177,14 +178,10 @@ object LiveCenter {
         val kinds = packages.mapNotNull { liveKind(it) }.toSet()
         val wants = mutableListOf<String>()
         if (LiveKind.CALENDAR in kinds) wants += Manifest.permission.READ_CALENDAR
-        if (LiveKind.PHONE in kinds) wants += Manifest.permission.READ_CALL_LOG
-        if (LiveKind.MESSAGES in kinds) wants += Manifest.permission.READ_SMS
-        if (LiveKind.PHOTOS in kinds) {
-            wants += if (Build.VERSION.SDK_INT >= 33) {
-                Manifest.permission.READ_MEDIA_IMAGES
-            } else {
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            }
+        if (!BuildConfig.PLAY_STORE) {
+            if (LiveKind.PHONE in kinds) wants += Manifest.permission.READ_CALL_LOG
+            if (LiveKind.MESSAGES in kinds) wants += Manifest.permission.READ_SMS
+            if (LiveKind.PHOTOS in kinds) wants += photosPermission()
         }
         return wants.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED

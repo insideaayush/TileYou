@@ -46,7 +46,7 @@ There is no account and no TileYou server. Optional access to calls, messages, c
 2. Open the apk and allow your browser or files app to install it.
 3. Open TileYou and set it as the home app. You can do that from its settings screen, or from the system home-app picker.
 
-The [release](https://github.com/insideaayush/TileYou/releases/tag/v0.1.0) also has the App Bundle for Play. `release/TileYou-0.1.0.sha256` is the checksum. The apk and aab are not stored in git. See [RELEASING.md](RELEASING.md) to build them again.
+The [GitHub release](https://github.com/insideaayush/TileYou/releases/tag/v0.1.0) is the sideload build. The [Play build](https://github.com/insideaayush/TileYou/releases/tag/play-v0.1.0) is a separate App Bundle that does not request the call log, SMS, or the photo library. Checksums are in `release/`. The apk and aab are not stored in git. See [RELEASING.md](RELEASING.md) to build them again.
 
 Installing the release build over a debug install requires uninstalling the debug app first, because the two are signed with different keys. Uninstalling removes the home layout stored in the app.
 
@@ -89,6 +89,8 @@ TileYou asks only for what a live tile needs, and each one has its own switch.
 | Notification listener | Music controls, and message counts from notifications |
 
 Turning a switch off stops TileYou from using that access. It does not revoke the system grant, so turning it back on does not have to ask again.
+
+The Play Store build keeps calendar, the notification listener, and wallpaper. Call log, SMS, and photo-library access are only in the sideload build. On Play, a photos tile is a picture you pick.
 
 ## Project layout
 

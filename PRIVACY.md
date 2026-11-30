@@ -2,6 +2,8 @@
 
 TileYou does not have an account, analytics, or a server. Nothing in the app is uploaded by TileYou.
 
+The Play Store build does not request the call log, SMS, or the photo library. A photos tile shows a picture you pick. Message and music tiles use the notification listener. A calls tile opens the phone app. The build installed from GitHub can also read the call log, SMS, and photos you allow, while those switches are on.
+
 The home layout, appearance choices, and an imported wallpaper are stored in the app's private files on the device.
 
 Live tiles read other data only while their switch is on:

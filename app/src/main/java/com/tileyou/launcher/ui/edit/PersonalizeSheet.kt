@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tileyou.launcher.BuildConfig
 import com.tileyou.launcher.R
 import com.tileyou.launcher.live.LiveCenter
 import com.tileyou.launcher.model.TileShape
@@ -753,41 +754,55 @@ private fun AccessCard(
             .clip(RoundedCornerShape(24.dp))
             .background(scheme.surfaceContainerLow)
     ) {
-        AccessRow(
-            title = stringResource(R.string.perm_calls),
-            checked = calls,
-            onChecked = { onTogglePermission(Manifest.permission.READ_CALL_LOG, it) }
-        )
-        AccessDivider()
-        AccessRow(
-            title = stringResource(R.string.perm_messages),
-            checked = messages,
-            onChecked = { onTogglePermission(Manifest.permission.READ_SMS, it) }
-        )
-        AccessDivider()
+        if (!BuildConfig.PLAY_STORE) {
+            AccessRow(
+                title = stringResource(R.string.perm_calls),
+                checked = calls,
+                onChecked = { onTogglePermission(Manifest.permission.READ_CALL_LOG, it) }
+            )
+            AccessDivider()
+            AccessRow(
+                title = stringResource(R.string.perm_messages),
+                checked = messages,
+                onChecked = { onTogglePermission(Manifest.permission.READ_SMS, it) }
+            )
+            AccessDivider()
+        }
         AccessRow(
             title = stringResource(R.string.perm_calendar),
             checked = calendar,
             onChecked = { onTogglePermission(Manifest.permission.READ_CALENDAR, it) }
         )
         AccessDivider()
-        AccessRow(
-            title = stringResource(R.string.perm_photos),
-            detail = when {
-                chosen -> stringResource(R.string.perm_chosen)
-                photos -> stringResource(R.string.perm_latest)
-                else -> stringResource(R.string.perm_off)
-            },
-            checked = photos,
-            onChecked = { onTogglePermission(LiveCenter.photosPermission(), it) },
-            primary = stringResource(if (chosen) R.string.perm_change else R.string.perm_choose),
-            onPrimary = onChoosePhoto,
-            secondary = if (chosen) stringResource(R.string.perm_latest) else null,
-            onSecondary = onUseLatestPhoto
-        )
+        if (BuildConfig.PLAY_STORE) {
+            AccessRow(
+                title = stringResource(R.string.perm_photos),
+                detail = stringResource(if (chosen) R.string.perm_chosen else R.string.perm_off),
+                checked = chosen,
+                onChecked = { enable -> if (enable) onChoosePhoto() else onUseLatestPhoto() },
+                primary = stringResource(if (chosen) R.string.perm_change else R.string.perm_choose),
+                onPrimary = onChoosePhoto
+            )
+        } else {
+            AccessRow(
+                title = stringResource(R.string.perm_photos),
+                detail = when {
+                    chosen -> stringResource(R.string.perm_chosen)
+                    photos -> stringResource(R.string.perm_latest)
+                    else -> stringResource(R.string.perm_off)
+                },
+                checked = photos,
+                onChecked = { onTogglePermission(LiveCenter.photosPermission(), it) },
+                primary = stringResource(if (chosen) R.string.perm_change else R.string.perm_choose),
+                onPrimary = onChoosePhoto,
+                secondary = if (chosen) stringResource(R.string.perm_latest) else null,
+                onSecondary = onUseLatestPhoto
+            )
+        }
         AccessDivider()
         AccessRow(
             title = stringResource(R.string.perm_notifications),
+            detail = if (BuildConfig.PLAY_STORE) stringResource(R.string.perm_notifications_note) else null,
             checked = notifications,
             onChecked = onToggleNotifications,
             primary = stringResource(R.string.perm_manage),

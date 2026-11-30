@@ -33,15 +33,15 @@ Copy the example file to `keystore.properties` and set both passwords.
 JDK 17 is required. Release builds do not fail on Android lint; this project has no lint baseline yet.
 
 ```bash
-./gradlew :app:assembleRelease :app:bundleRelease
+./gradlew :app:assembleGithubRelease :app:bundlePlayRelease
 mkdir -p release
-cp app/build/outputs/apk/release/app-release.apk release/TileYou-0.1.0.apk
-cp app/build/outputs/bundle/release/app-release.aab release/TileYou-0.1.0.aab
-shasum -a 256 release/TileYou-0.1.0.apk release/TileYou-0.1.0.aab > release/TileYou-0.1.0.sha256
+cp app/build/outputs/apk/github/release/app-github-release.apk release/TileYou-0.1.0.apk
+cp app/build/outputs/bundle/playRelease/app-play-release.aab release/TileYou-play-0.1.0.aab
+shasum -a 256 release/TileYou-0.1.0.apk release/TileYou-play-0.1.0.aab > release/TileYou-0.1.0.sha256
 ```
 
-- `TileYou-0.1.0.apk` is what people sideload.
-- `TileYou-0.1.0.aab` is what Google Play uploads.
+- `TileYou-0.1.0.apk` is what people sideload. It can read the call log, SMS, and photos.
+- `TileYou-play-0.1.0.aab` is what Google Play uploads. It does not request those.
 - `TileYou-0.1.0.sha256` is safe to commit. The apk and aab are gitignored.
 
 The Play listing icon is `branding/playstore/tileyou-playstore-512.png`.

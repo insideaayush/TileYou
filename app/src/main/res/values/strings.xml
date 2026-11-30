@@ -41,6 +41,7 @@
     <string name="perm_calendar">calendar</string>
     <string name="perm_photos">photos</string>
     <string name="perm_notifications">notifications</string>
+    <string name="perm_notifications_note">Message and music tiles. Stays on this phone.</string>
     <string name="perm_choose">choose</string>
     <string name="perm_change">change</string>
     <string name="perm_latest">latest</string>
