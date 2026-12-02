@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- Newly installed apps show up in All apps.
+- Settings has a switch to add new apps to the home screen. It stays off until you turn it on.
+- Search can be cleared. The search key opens the first matching app, or a web search when nothing matches.
+- The home setting shows whether TileYou is the default home app.
+- Apps you opened recently sit at the top of All apps.
+- In edit mode, remove asks before taking a tile off the home screen. Apps that can be uninstalled offer that too, and TileYou says whether it finished.
+
 ## 0.1.0
 
 First release of the TileYou home screen.

@@ -31,11 +31,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +87,7 @@ import com.tileyou.launcher.ui.theme.tileColors
 @Composable
 fun AppDrawer(
     apps: List<AppInfo>,
+    recent: List<AppInfo> = emptyList(),
     pinnedPackages: Set<String>,
     pinnedActionIds: Set<String>,
     shortcuts: Map<String, List<AppShortcut>>,
@@ -95,9 +100,11 @@ fun AppDrawer(
     onLaunchShortcut: (AppShortcut) -> Unit,
     onAppInfo: (String) -> Unit,
     onUninstall: (String) -> Unit,
+    canUninstall: (String) -> Boolean,
     onBack: () -> Unit,
     onOpenTileYouSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
+    onSubmitSearch: (String, List<AppInfo>) -> Unit,
     onClearWallpaper: Boolean = false,
     wallpaperDarkText: Boolean = false,
     solidDarkText: Boolean? = null,
@@ -107,10 +114,14 @@ fun AppDrawer(
     val filtered = remember(apps, query) {
         if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
     }
+    val showRecent = query.isBlank() && recent.isNotEmpty()
+    val uninstallable = remember(apps) {
+        apps.map { it.packageName }.filter(canUninstall).toSet()
+    }
     val grouped = remember(filtered) { filtered.groupBy { it.label.firstOrNull()?.uppercaseChar() ?: '#' } }
-    val letterIndex = remember(grouped) {
+    val letterIndex = remember(grouped, showRecent, recent.size) {
         val index = mutableMapOf<Char, Int>()
-        var cursor = 0
+        var cursor = if (showRecent) 1 + recent.size else 0
         grouped.forEach { (letter, groupApps) ->
             index[letter] = cursor
             cursor += 1 + groupApps.size
@@ -194,6 +205,10 @@ fun AppDrawer(
                     singleLine = true,
                     textStyle = TextStyle(color = scheme.onSurface, fontSize = 15.sp),
                     cursorBrush = SolidColor(scheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { onSubmitSearch(query, filtered) }
+                    ),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
@@ -207,6 +222,18 @@ fun AppDrawer(
                         }
                     }
                 )
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { query = "" },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.clear_search),
+                            tint = scheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
                     text = filtered.size.toString(),
                     fontSize = 13.sp,
@@ -221,6 +248,36 @@ fun AppDrawer(
         }
 
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            if (showRecent) {
+                item(key = "recent-label") {
+                    Text(
+                        text = stringResource(R.string.recent_apps),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp)
+                    )
+                }
+                items(recent, key = { "recent-${it.packageName}" }) { app ->
+                    AppRow(
+                        app = app,
+                        isPinned = app.packageName in pinnedPackages,
+                        actions = shortcuts[app.packageName].orEmpty().take(4),
+                        pinnedActionIds = pinnedActionIds,
+                        onLaunch = { onLaunch(app) },
+                        onPin = { onPin(app) },
+                        onUnpin = { onUnpin(app.packageName) },
+                        onPinShortcut = onPinShortcut,
+                        onUnpinShortcut = onUnpinShortcut,
+                        onLaunchShortcut = onLaunchShortcut,
+                        onAppInfo = { onAppInfo(app.packageName) },
+                        onUninstall = { onUninstall(app.packageName) },
+                        canUninstall = app.packageName in uninstallable,
+                        labelColor = ink,
+                        labelStyle = textStyle
+                    )
+                }
+            }
             grouped.forEach { (letter, groupApps) ->
                 item(key = "letter-$letter") {
                     LetterTile(letter = letter, onClick = { pickerOpen = true })
@@ -239,6 +296,7 @@ fun AppDrawer(
                         onLaunchShortcut = onLaunchShortcut,
                         onAppInfo = { onAppInfo(app.packageName) },
                         onUninstall = { onUninstall(app.packageName) },
+                        canUninstall = app.packageName in uninstallable,
                         labelColor = ink,
                         labelStyle = textStyle
                     )
@@ -421,6 +479,7 @@ private fun AppRow(
     onLaunchShortcut: (AppShortcut) -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
+    canUninstall: Boolean,
     labelColor: Color,
     labelStyle: TextStyle
 ) {
@@ -530,11 +589,13 @@ private fun AppRow(
                 onClick = { menuOpen = false; onAppInfo() },
                 modifier = Modifier.heightIn(min = 56.dp)
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.uninstall)) },
-                onClick = { menuOpen = false; onUninstall() },
-                modifier = Modifier.heightIn(min = 56.dp)
-            )
+            if (canUninstall) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.uninstall)) },
+                    onClick = { menuOpen = false; onUninstall() },
+                    modifier = Modifier.heightIn(min = 56.dp)
+                )
+            }
         }
     }
 }

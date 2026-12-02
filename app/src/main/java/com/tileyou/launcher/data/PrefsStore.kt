@@ -53,6 +53,7 @@ class PrefsStore(private val context: Context) {
     private val iconScaleVersionKey = intPreferencesKey("icon_scale_version")
     private val homeColumnsKey = intPreferencesKey("home_columns")
     private val currentPageKey = stringPreferencesKey("current_page")
+    private val autoPinKey = booleanPreferencesKey("auto_pin_new_apps")
 
     val shape: Flow<TileShape> = context.prefsDataStore.data.map { p ->
         runCatching { TileShape.valueOf(p[shapeKey] ?: "ROUND") }.getOrDefault(TileShape.ROUND)
@@ -125,6 +126,8 @@ class PrefsStore(private val context: Context) {
         }
         factor.coerceIn(IconScaleMin, IconScaleMax)
     }
+
+    val autoPinNewApps: Flow<Boolean> = context.prefsDataStore.data.map { p -> p[autoPinKey] ?: false }
 
     val homeColumns: Flow<Int> = context.prefsDataStore.data.map { p ->
         (p[homeColumnsKey] ?: DefaultMidColumns).coerceIn(2, 4)
@@ -203,6 +206,10 @@ class PrefsStore(private val context: Context) {
             it[iconScaleFactorKey] = factor.coerceIn(IconScaleMin, IconScaleMax)
             it[iconScaleVersionKey] = 3
         }
+    }
+
+    suspend fun setAutoPinNewApps(enabled: Boolean) {
+        context.prefsDataStore.edit { it[autoPinKey] = enabled }
     }
 
     suspend fun setHomeColumns(count: Int) {

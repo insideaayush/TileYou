@@ -35,6 +35,22 @@ class AppsRepository(private val context: Context) {
      * Requires the PACKAGE_USAGE_STATS grant; without it this returns an empty list
      * (querying is harmless and permission-free — the OS just returns nothing).
      */
+    /** Last time each package was used, from the system. Empty without usage access. */
+    fun loadRecentUsage(): Map<String, Long> {
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return emptyMap()
+        val now = System.currentTimeMillis()
+        val begin = now - (14L * 24 * 60 * 60 * 1000)
+        return try {
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, begin, now)
+                .groupBy { it.packageName }
+                .mapValues { (_, stats) -> stats.maxOf { it.lastTimeUsed } }
+                .filterValues { it > begin }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
     fun loadMostUsed(limit: Int): List<String> {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return emptyList()

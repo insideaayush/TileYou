@@ -1,6 +1,6 @@
 # Releasing TileYou
 
-Version 0.1.0 is `versionCode` 1 and `versionName` `0.1.0` in `app/build.gradle.kts`.
+Version 0.1.1 is `versionCode` 2 and `versionName` `0.1.1` in `app/build.gradle.kts`.
 
 ## Signing key
 
@@ -35,9 +35,9 @@ JDK 17 is required. Release builds do not fail on Android lint; this project has
 ```bash
 ./gradlew :app:assembleGithubRelease :app:bundlePlayRelease
 mkdir -p release
-cp app/build/outputs/apk/github/release/app-github-release.apk release/TileYou-0.1.0.apk
-cp app/build/outputs/bundle/playRelease/app-play-release.aab release/TileYou-play-0.1.0.aab
-shasum -a 256 release/TileYou-0.1.0.apk release/TileYou-play-0.1.0.aab > release/TileYou-0.1.0.sha256
+cp app/build/outputs/apk/github/release/app-github-release.apk release/TileYou-0.1.1.apk
+cp app/build/outputs/bundle/playRelease/app-play-release.aab release/TileYou-play-0.1.1.aab
+shasum -a 256 release/TileYou-0.1.1.apk release/TileYou-play-0.1.1.aab > release/TileYou-0.1.1.sha256
 ```
 
 - `TileYou-0.1.0.apk` is what people sideload. It can read the call log, SMS, and photos.
@@ -53,10 +53,10 @@ The public repository is [insideaayush/TileYou](https://github.com/insideaayush/
 Tag the commit you are shipping, push the tag, and publish the release with the notes from `CHANGELOG.md`:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
-gh release create v0.1.0 --title "TileYou 0.1.0" --notes-file CHANGELOG.md \
-  release/TileYou-0.1.0.apk release/TileYou-0.1.0.aab release/TileYou-0.1.0.sha256
+git tag v0.1.1
+git push origin v0.1.1
+gh release create v0.1.1 --title "TileYou 0.1.1" --notes-file CHANGELOG.md \
+  release/TileYou-0.1.1.apk release/TileYou-play-0.1.1.aab release/TileYou-0.1.1.sha256
 ```
 
 Do not attach `keystore.properties` or the `.jks` file.

@@ -1,13 +1,18 @@
 <resources>
     <string name="app_name">TileYou</string>
     <string name="all_apps">all apps</string>
+    <string name="recent_apps">recent</string>
     <string name="jump_to">jump to</string>
     <string name="done">Done</string>
     <string name="edit_home">edit home</string>
     <string name="empty_hint">No tiles yet. Open “all apps” and pin your favourites.</string>
     <string name="search_apps_web">Search apps &amp; web</string>
+    <string name="clear_search">Clear search</string>
+    <string name="auto_pin_new">Add new apps to home</string>
     <string name="pin">Add to home</string>
     <string name="unpin">Remove from home</string>
+    <string name="remove_from_home">Remove from home screen</string>
+    <string name="cancel">Cancel</string>
     <string name="actions">Actions</string>
     <string name="screens">screens</string>
     <string name="add_screen">add screen</string>
@@ -41,6 +46,8 @@
     <string name="perm_calendar">calendar</string>
     <string name="perm_photos">photos</string>
     <string name="perm_notifications">notifications</string>
+    <string name="perm_recent">recent apps</string>
+    <string name="perm_recent_note">Apps you opened, at the top of All apps.</string>
     <string name="perm_notifications_note">Message and music tiles. Stays on this phone.</string>
     <string name="perm_choose">choose</string>
     <string name="perm_change">change</string>
@@ -102,4 +109,9 @@
     <string name="intro_start">start</string>
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
+    <string name="uninstall_working">Uninstalling</string>
+    <string name="uninstall_confirm">Confirm on the next screen.</string>
+    <string name="uninstall_done">Uninstalled</string>
+    <string name="uninstall_cancelled">Uninstall cancelled</string>
+    <string name="uninstall_failed">Couldn\'t uninstall</string>
 </resources>

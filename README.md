@@ -64,7 +64,7 @@ A release build is signed when `keystore.properties` is present. Copy `keystore.
 ./gradlew :app:assembleRelease :app:bundleRelease
 ```
 
-`versionName` for this release is `0.1.0` (`versionCode` 1).
+`versionName` for this release is `0.1.1` (`versionCode` 2).
 
 ## What it does
 

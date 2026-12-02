@@ -73,11 +73,14 @@ import com.tileyou.launcher.live.LiveCenter
 import com.tileyou.launcher.live.TileListenerService
 import com.tileyou.launcher.model.DefaultPageId
 import com.tileyou.launcher.model.HomePage
+import com.tileyou.launcher.model.Tile
 import com.tileyou.launcher.model.MaxHomePages
 import com.tileyou.launcher.ui.drawer.AppDrawer
 import com.tileyou.launcher.ui.edit.LookPanel
 import com.tileyou.launcher.ui.edit.PersonalizeSheet
 import com.tileyou.launcher.ui.home.Dock
+import com.tileyou.launcher.ui.home.TileActionDialog
+import com.tileyou.launcher.ui.home.UninstallNoticeDialog
 import com.tileyou.launcher.ui.home.DragDrop
 import com.tileyou.launcher.ui.home.DraggedTileOverlay
 import com.tileyou.launcher.ui.home.HomeDragBridge
@@ -103,6 +106,7 @@ import com.tileyou.launcher.ui.theme.TileYouTheme
 import com.tileyou.launcher.ui.theme.isDark
 import com.tileyou.launcher.ui.theme.prefersDarkContent
 import com.tileyou.launcher.ui.theme.rememberWallpaperDarkText
+import com.tileyou.launcher.util.isDefaultHome
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -127,6 +131,10 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     val iconScale by viewModel.iconScale.collectAsStateWithLifecycle()
     val homeColumns by viewModel.homeColumns.collectAsStateWithLifecycle()
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val allApps by viewModel.allApps.collectAsStateWithLifecycle()
+    val recentApps by viewModel.recentApps.collectAsStateWithLifecycle()
+    val autoPinNewApps by viewModel.autoPinNewApps.collectAsStateWithLifecycle()
+    val uninstallNotice by viewModel.uninstallNotice.collectAsStateWithLifecycle()
     val introDone by viewModel.introDone.collectAsStateWithLifecycle()
 
     var focusSearch by remember { mutableStateOf(false) }
@@ -142,6 +150,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     var introEpoch by remember { mutableIntStateOf(0) }
     var guideAnchors by remember { mutableStateOf(GuideAnchors()) }
     var showPages by remember { mutableStateOf(false) }
+    var tileAction by remember { mutableStateOf<Tile?>(null) }
     var pagesVisible by remember { mutableStateOf(false) }
     var returnHomeIndex by remember { mutableIntStateOf(0) }
     val pageJump = remember { booleanArrayOf(false) }
@@ -186,10 +195,15 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                viewModel.noteUninstallPaused()
+            }
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessTick++
                 LiveCenter.refresh(context)
                 viewModel.refreshShortcuts()
+                viewModel.refreshRecents()
+                viewModel.finishUninstallAttempt()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -198,9 +212,17 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
     val homeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         accessTick++
     }
-    val isHome = remember(accessTick) {
-        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    val uninstallLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        viewModel.finishUninstallAttempt(force = true)
     }
+    LaunchedEffect(uninstallLauncher) {
+        viewModel.uninstallRequests.collect { intent ->
+            runCatching { uninstallLauncher.launch(intent) }.onFailure { error ->
+                viewModel.failUninstall(error.message)
+            }
+        }
+    }
+    val isHome = remember(accessTick) { context.isDefaultHome() }
     val livePermissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -292,7 +314,10 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
             )
             if (!dragBridge.active && !dragSettling) tileGestureGate.pagingBlocked = false
         }
-        val pagingEnabled = rememberUpdatedState(
+        LaunchedEffect(isEditMode) {
+        if (!isEditMode) tileAction = null
+    }
+    val pagingEnabled = rememberUpdatedState(
             introDone == true && !isEditMode && !showPersonalize && !showLook && !showPages && !pagesVisible
         )
         val pageCount = rememberUpdatedState(visiblePages.size + 1)
@@ -625,7 +650,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                                         ?: homeTile.app?.let(viewModel::launch)
                                 },
                                 onTileLongPress = { viewModel.setEditMode(true) },
-                                onRemoveTile = viewModel::unpin,
+                                onRemoveTile = { tileAction = it },
                                 onResizeTile = viewModel::resize,
                                 onPlaceTile = placeDraggedTile,
                                 onDoneEditing = { viewModel.setEditMode(false) },
@@ -668,7 +693,8 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                 }
 
                 AppDrawer(
-                    apps = viewModel.allApps,
+                    apps = allApps,
+                    recent = recentApps,
                     pinnedPackages = homeTiles
                         .filter { it.tile.shortcutId == null }
                         .map { it.tile.packageName }
@@ -689,6 +715,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                     onLaunchShortcut = viewModel::launchShortcut,
                     onAppInfo = viewModel::openAppInfo,
                     onUninstall = viewModel::uninstall,
+                    canUninstall = viewModel::canUninstall,
                     onClearWallpaper = onClearWallpaper,
                     wallpaperDarkText = wallpaperDarkText,
                     solidDarkText = solidDarkText,
@@ -701,6 +728,7 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                             pagesNow.getOrNull(target.roundToInt())?.let { viewModel.setCurrentPage(it.id) }
                         }
                     },
+                    onSubmitSearch = viewModel::submitSearch,
                     onOpenTileYouSettings = openTileYouSettings,
                     onOpenSystemSettings = openSystemSettings,
                     modifier = Modifier
@@ -806,6 +834,8 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                             viewModel.setEditMode(false)
                             showPages = true
                         },
+                        autoPinNewApps = autoPinNewApps,
+                        onAutoPinNewApps = viewModel::setAutoPinNewApps,
                         onDismiss = { showPersonalize = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -981,6 +1011,32 @@ fun LauncherApp(viewModel: LauncherViewModel = viewModel()) {
                     }
                 )
                 }
+            }
+            tileAction?.let { tile ->
+                TileActionDialog(
+                    showUninstall = viewModel.canUninstall(tile.packageName),
+                    onRemove = {
+                        tileAction = null
+                        viewModel.unpin(tile)
+                    },
+                    onUninstall = {
+                        tileAction = null
+                        viewModel.uninstall(tile.packageName)
+                    },
+                    onDismiss = { tileAction = null },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(12f)
+                )
+            }
+            uninstallNotice?.let { notice ->
+                UninstallNoticeDialog(
+                    notice = notice,
+                    onDismiss = viewModel::dismissUninstallNotice,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(13f)
+                )
             }
         }
     }

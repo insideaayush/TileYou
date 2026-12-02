@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -49,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,8 +72,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tileyou.launcher.BuildConfig
+import com.tileyou.launcher.data.RecentApps
 import com.tileyou.launcher.R
+import com.tileyou.launcher.util.isDefaultHome
 import com.tileyou.launcher.live.LiveCenter
 import com.tileyou.launcher.model.TileShape
 import com.tileyou.launcher.ui.theme.BackgroundKind
@@ -98,6 +105,8 @@ fun PersonalizeSheet(
     onManageNotifications: () -> Unit,
     onReplayTutorial: () -> Unit,
     onOpenScreens: () -> Unit,
+    autoPinNewApps: Boolean,
+    onAutoPinNewApps: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -107,9 +116,15 @@ fun PersonalizeSheet(
     val homeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         homeTick++
     }
-    val isHome = remember(homeTick) {
-        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) homeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val isHome = remember(homeTick) { context.isDefaultHome() }
     BackHandler(onBack = onDismiss)
     Column(
         modifier = modifier
@@ -206,6 +221,12 @@ fun PersonalizeSheet(
                         color = scheme.onSurface
                     )
                 }
+                AccessDivider()
+                SettingRow(
+                    title = stringResource(R.string.auto_pin_new),
+                    checked = autoPinNewApps,
+                    onChecked = onAutoPinNewApps
+                )
                 AccessDivider()
                 Row(
                     modifier = Modifier
@@ -808,6 +829,27 @@ private fun AccessCard(
             primary = stringResource(R.string.perm_manage),
             onPrimary = onManageNotifications
         )
+        if (!BuildConfig.PLAY_STORE) {
+            AccessDivider()
+            val usage = remember(tick) { RecentApps.hasUsageAccess(context) }
+            AccessRow(
+                title = stringResource(R.string.perm_recent),
+                detail = stringResource(R.string.perm_recent_note),
+                checked = usage,
+                onChecked = {
+                    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        context.startActivity(
+                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+            )
+        }
     }
 }
 
